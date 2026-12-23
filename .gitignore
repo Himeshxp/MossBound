@@ -1,0 +1,17 @@
+# Installed dependencies
+node_modules/
+
+# Generated browser test screenshots and local captures
+/*.png
+/*.jpg
+/*.jpeg
+
+# Local logs and editor files
+*.log
+.DS_Store
+.vscode/
+
+# Local test artifacts
+playwright-report/
+test-results/
+

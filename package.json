@@ -1,0 +1,14 @@
+{
+  "dependencies": {
+    "phaser": "^3.90.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  },
+  "scripts": {
+    "start": "python -m http.server 8080 --bind 127.0.0.1",
+    "test": "node sim.cjs && node check.cjs",
+    "sounds": "node sync-sounds.cjs",
+    "prestart": "node sync-sounds.cjs"
+  }
+}

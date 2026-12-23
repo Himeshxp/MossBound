@@ -1,0 +1,374 @@
+const fs = require("node:fs");
+const source = [
+  "scenery.js",
+  "levels.js",
+  "touch.js",
+  "weapons.js",
+  "mobs.js",
+  "adventure.js",
+  "run.js",
+  "game.js",
+]
+  .map((name) => fs.readFileSync(name, "utf8"))
+  .join("\n")
+  .split("function create()")[0];
+const test = new Function(
+  "Phaser",
+  "localStorage",
+  "fx",
+  "assert",
+  source + "\n(" + simulate.toString() + ")()",
+);
+test(
+  { Math: { Clamp: (x, a, b) => Math.max(a, Math.min(x, b)) } },
+  {},
+  () => {},
+  require("node:assert/strict"),
+);
+
+function simulate() {
+  keys = {
+    RIGHT: { isDown: true },
+    LEFT: { isDown: false },
+    A: { isDown: false },
+    D: { isDown: false },
+    SPACE: { isDown: true },
+    SHIFT: { isDown: true },
+  };
+  const tick = () => {
+    step(1 / 120);
+    particles = [];
+  };
+  for (const stage of maps)
+    for (let difficulty = 0; difficulty < 4; difficulty++) {
+      const spikes = stageSpikes(stage, difficulty);
+      for (const [x, y, n] of spikes) {
+        assert(
+          stage.land.some(([a, b, w]) => b === y && x - a >= 1.5 && a + w - x - n >= 1.5),
+          stage.name + " spike clearance",
+        );
+        assert(!(stage.flag >= x && stage.flag <= x + n), stage.name + " flag clearance");
+      }
+    }
+  save.mode = 0;
+  start(0);
+  p.x = 16 * T + 4;
+  for (let i = 0; i < 8; i++) tick();
+  assert(!p.ground && p.grace > 0);
+  action("SPACE");
+  tick();
+  assert(p.v < 0, "coyote jump");
+  keys.RIGHT.isDown = false;
+  start(0);
+  p.y -= 10;
+  p.v = 160;
+  p.grace = 0;
+  action("SPACE");
+  for (let i = 0; i < 10; i++) tick();
+  assert(p.v < 0, "buffered jump");
+  p.safe = 0;
+  hurt();
+  hurt();
+  assert.deepEqual([p.hp, p.shield], [50, 18]);
+  for (let i = 0; i < 6; i++) hurt(true);
+  assert.equal(state, "dying");
+  start(1);
+  const lift = blocks.at(-1);
+  p.ground = lift;
+  p.x = lift.x + 30;
+  p.y = lift.y;
+  for (let i = 0; i < 500; i++) {
+    tick();
+    assert.equal(p.ground, lift);
+  }
+  start(0);
+  p.x = 137 * T;
+  p.y = 11 * T;
+  for (let i = 0; i < 260; i++) tick();
+  assert(shots.length || p.shield < 30, "ranged attack");
+  for (let i = 0; i < maps.length; i++) {
+    for (let seed = 1; seed < 301; seed++) {
+      start(i);
+      let rng = seed;
+      const random = () => (rng = (rng * 16807) % 2147483647) / 2147483647;
+      for (let frame = 0; frame < 4500 && state === "play"; frame++) {
+        let target = boss?.active && boss.hp ? boss.x : m.end * T + 20;
+        keys.RIGHT.isDown = p.x < target - 3;
+        keys.LEFT.isDown = p.x > target + 3;
+        if ((p.ground && random() < 0.09) || (p.air && p.v > 20 && random() < 0.035)) buffer = 0.14;
+        tick();
+      }
+      if (["between", "won"].includes(state)) {
+        console.log(i, seed, p.hp);
+        break;
+      }
+      if (seed === 300) throw Error("Stage " + i);
+    }
+  }
+
+  // Traverse the bonus rooms from their doorways using only movement and jumps.
+  for (let i = 0; i < 3; i++) {
+    save.open = i;
+    start(i);
+    p.x = m.chest[0] * T;
+    p.y = m.chest[1] * T;
+    useDoor();
+    assert(outside);
+    let path = [
+      [9, 16, 24],
+      [11, 18, 26],
+      [27, 18, 12],
+    ][i];
+    for (let frame = 0; frame < 2000 && !chest; frame++) {
+      const target = path[0] * T;
+      keys.RIGHT.isDown = p.x < target - 6;
+      keys.LEFT.isDown = p.x > target + 6;
+      if (p.ground || (p.air && p.v > 0 && p.v < 30)) buffer = 0.14;
+      // Ride the Belfry lift into jumping range before heading for the chest.
+      if (i === 2 && path.length === 2) {
+        if (p.ground?.lift) path.shift();
+      } else if (Math.abs(p.x - target) < 14 && path.length > 1) path.shift();
+      tick();
+      if (nearby()) useDoor();
+    }
+    assert(chest && !outside, "chest " + i + " at " + p.x + "," + p.y);
+  }
+  console.log("All secret rooms cleared");
+  keys.LEFT.isDown = keys.RIGHT.isDown = false;
+  for (let difficulty = 0; difficulty < 4; difficulty++) {
+    save.mode = difficulty;
+    start(0);
+    assert.deepEqual([p.hp, p.shield], [50, 30]);
+    p.x = m.flag * T;
+    p.y = floorAt(m.flag) * T;
+    tick();
+    assert.equal(checkpoint, difficulty < 2);
+    p.safe = 0;
+    const [sx, sy, sw] = m.spikes.find(([x, y]) => x > 108 && y === 14);
+    p.x = (sx + sw / 2) * T;
+    p.y = 14 * T;
+    tick();
+    if (difficulty === 3) assert.equal(state, "dying");
+    else {
+      assert.deepEqual(
+        [p.hp, p.shield],
+        [Math.min(50, 80 - damageByMode[difficulty]), Math.max(0, 30 - damageByMode[difficulty])],
+      );
+      if (difficulty === 1) {
+        assert.equal(p.x, m.flag * T);
+        hurt(true);
+        assert.deepEqual([p.hp, p.shield], [40, 0]);
+        hurt(true);
+
+        assert.equal(p.x, m.flag * T);
+        hurt(true);
+        assert.equal(state, "dying");
+        assert.equal(save.run, null);
+      }
+      if (difficulty === 2) assert.equal(p.x, 3 * T);
+      if (difficulty === 0) assert(p.v < 0);
+    }
+    if (difficulty >= 2) assert.equal(save.run, null);
+  }
+  save.mode = 1;
+  start(0);
+  p.hp = 22;
+  p.shield = 4;
+  completeStage();
+  assert.equal(save.run.level, 1);
+  start(1, true);
+  assert.deepEqual([p.hp, p.shield], [22, 14]);
+  assert.equal(stats.clears, 1);
+  save.wallet = 99;
+  checkpoint = true;
+  const records = save.scores.length;
+  hurt(true);
+  hurt(true);
+  progress(1.2);
+  revive();
+  assert.equal(state, "revive");
+  save.wallet = 1000;
+  revive();
+  revive();
+  assert.deepEqual([p.x, p.hp, p.shield, save.wallet], [m.flag * T, 50, 30, 900]);
+  completeStage();
+  start(2, true);
+  assert.equal(revivePrice(), 300);
+  hurt(true, false, 100);
+  progress(1.2);
+  revive();
+  assert.equal(revivePrice(), 800);
+  assert.equal(save.wallet, 600);
+  assert.equal(save.scores.length, records);
+  start(0);
+  assert.equal(revivePrice(), 100);
+  save.wallet = 350;
+  buy("hero", 3);
+  buy("hero", 3);
+  buy("skin", 1);
+  buy("upgrade", 2);
+  assert.equal(duration(2), 4.75);
+  assert.equal(save.wallet, 0);
+  buy("hero", 4);
+  assert.equal(save.hero, 3);
+  save.wallet = 500;
+  train(2);
+  train(2);
+  train(2);
+  train(2);
+  assert.equal(save.wallet, 150);
+  assert.equal(heroStats(3).speed, 268);
+  assert.equal(heroStats(0).speed, 241);
+  for (const i of roster) {
+    save.hero = i;
+    start(0);
+    assert.deepEqual([p.hp, p.shield], baseStats[i].slice(0, 2));
+    keys.LEFT.isDown = keys.RIGHT.isDown = false;
+    action("SPACE");
+    const groundY = p.y;
+    tick();
+    while (p.v < 0) tick();
+    assert(Math.abs(groundY - p.y - build.jump) < 1, "jump height for hero " + i);
+    assert.equal(p.shield, build.shield);
+    const before = save.totalKills;
+    recordKill();
+    assert.equal(save.totalKills, before + 1);
+    p.shield = 2;
+    p.hp = 30;
+    p.safe = 0;
+    hurt();
+    assert.deepEqual([p.hp, p.shield], [12, 0]);
+    saveRun();
+    start(0, true);
+    assert.deepEqual([p.hp, p.shield], [12, 0]);
+  }
+  start(0);
+  const guard = mobs.find((e) => e.elite);
+  const kills = stats.kills;
+  const land = () => {
+    p.x = guard.x;
+    p.y = guard.y - 23;
+    p.v = 180;
+    fightMobs(0, guard.y - 32, true);
+  };
+  for (let i = 1; i <= 5; i++) {
+    guard.stun = 0;
+    land();
+    assert.equal(guard.hp, 50 - i * 10);
+    assert.equal(stats.kills, kills + (i === 5 ? 1 : 0));
+  }
+  assert(guard.dead);
+  assert.equal(mobs[0].hp, 20);
+  start(0);
+  assert.equal(save.weapon, null);
+  attack();
+  assert.equal(projectiles.length, 0);
+  save.autoFire = false;
+  const target = mobs[0];
+  mobs = [target];
+  target.y = p.y;
+  target.x = p.x + 30;
+  for (let id = 0; id < weapons.length; id++) {
+    const w = weapons[id];
+    save.wallet = w.cost;
+    equipWeapon(id);
+    assert.equal(save.wallet, 0);
+    target.hp = 20;
+    target.dead = false;
+    attack();
+    attack();
+    advanceWeapon(1);
+    assert.equal(target.hp, 20 - w.damage);
+  }
+  target.hp = 20;
+  target.y = p.y - 40;
+  attack();
+  advanceWeapon(1);
+  assert.equal(target.hp, 20, "no vertical auto aim");
+  target.y = p.y;
+  target.x = p.x - 25;
+  blocks = [{ x: p.x - 14, y: p.y - 40, h: 50, w: 4 }];
+  p.face = -1;
+  attack();
+  advanceWeapon(1);
+  assert.equal(target.hp, 20, "wall blocks shots");
+  blocks = [];
+  p.face = 1;
+  attack();
+  advanceWeapon(1);
+  assert.equal(target.hp, 1, "turn toward enemy");
+  saveRun();
+  start(0, true);
+  assert.equal(mobs[0].hp, 1);
+  for (const [difficulty, count] of [1, 2, 4, 5].entries()) {
+    save.mode = difficulty;
+    let encounters = 0;
+    for (let i = 0; i < maps.length; i++) {
+      start(i);
+      if (!boss) continue;
+      encounters++;
+      assert.equal(m.end, 182);
+      for (let x = 163; x <= 182; x++) assert.equal(floorAt(x), 13);
+      p.x = 164 * T;
+      warden(0.01, p.y, false);
+      assert(boss.active);
+    }
+    assert.equal(encounters, count);
+  }
+  for (const stage of [2, 12]) {
+    start(stage);
+    mobs = [];
+    const count = stage === 2 ? 15 : 18;
+    for (let hit = 1; hit <= count; hit++) {
+      boss.safe = 0;
+      p.x = boss.x;
+      p.y = boss.y - 41;
+      p.v = 200;
+      warden(0, boss.y - 43, true);
+      assert.equal(boss.hp, 10 * (count - hit));
+    }
+    assert.equal(stats.kills, 1);
+  }
+  save.wallet = 100000;
+  save.owned = ["hero0", "skin0"];
+  save.training = {};
+  save.upgrades.fill(0);
+  for (const id of roster) {
+    buy("hero", id);
+    statNames.forEach((_, i) => trainingPrices.forEach(() => train(i)));
+  }
+  skins.forEach((_, i) => buy("skin", i));
+  save.upgrades.forEach((_, i) => gearPrices.forEach(() => buy("upgrade", i)));
+  weapons.forEach((_, i) => equipWeapon(i));
+  assert.equal(100000 - save.wallet, 34100);
+  weapons.forEach((w, i) => {
+    ratePrices.forEach(() => upgradeRate(i));
+    upgradeRate(i);
+    assert.equal(fireDelay(i), w.delay / 1.45);
+  });
+  assert.equal(100000 - save.wallet, 42500);
+  save.autoFire = true;
+  save.weapon = 2;
+  save.mode = 0;
+  start(0);
+  const foe = mobs[0];
+  mobs = [foe];
+  foe.x = p.x + 60;
+  foe.y = p.y - 60;
+  advanceWeapon(1);
+  assert.equal(projectiles.length, 0);
+  foe.y = p.y;
+  advanceWeapon(0.2);
+  assert.equal(foe.hp, 7);
+  advanceWeapon(fireDelay(2) * 2);
+  assert.equal(foe.hp, 7);
+  advanceWeapon(0.2);
+  assert(foe.dead);
+  start(6);
+  save.run.newRoute = false;
+  start(6, true);
+  assert(m.legacy && !save.run.newRoute);
+  start(6);
+  assert(!m.legacy && save.run.newRoute);
+  console.log("Mode, health, weapon, stomp, transition and training tests passed");
+}

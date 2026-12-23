@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mossbound</title>
+  <style>
+    html,
+    body {
+      margin: 0;
+      background: #102439;
+      overflow: hidden;
+      height: 100%;
+    }
+    canvas {
+      touch-action: none;
+      user-select: none;
+      image-rendering: pixelated;
+      display: block;
+    }
+    #rotate {
+      display: none;
+    }
+    @media (pointer: coarse) and (orientation: portrait) {
+      #rotate {
+        display: block;
+        position: absolute;
+        top: 12%;
+        width: 100%;
+        text-align: center;
+        color: #fff6d8;
+        font: 600 14px monospace;
+      }
+    }
+  </style>
+  <body>
+    <div id="rotate">Rotate for a larger play area</div>
+    <script src="node_modules/phaser/dist/phaser.min.js"></script>
+    <script src="weapons.js"></script>
+    <script src="mobs.js"></script>
+    <script src="levels.js"></script>
+    <script src="sound-files.js"></script>
+    <script src="touch.js"></script>
+    <script src="sound.js"></script>
+    <script src="travelers.js"></script>
+    <script src="scenery.js"></script>
+    <script src="realms.js"></script>
+    <script src="adventure.js"></script>
+    <script src="art.js"></script>
+    <script src="run.js"></script>
+    <script src="game.js"></script>
+  </body>
+</html>
