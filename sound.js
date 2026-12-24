@@ -96,14 +96,14 @@ function music() {
       track.play().catch(() => {});
     } else {
       track.pause();
-      if (!["pause","guide","itemDetail"].includes(state)) track.currentTime = 0;
+      if (!["pause","itemDetail"].includes(state)) track.currentTime = 0;
     }
   }
   if (
     !ac ||
     (battle && !track.paused) ||
     (samples.start?.paused === false && samples.start.currentTime < 0.9) ||
-    ["pause", "guide", "itemDetail", "won", "over", "dying", "revive"].includes(state) ||
+    ["pause",  "itemDetail", "won", "over", "dying", "revive"].includes(state) ||
     ac.currentTime < next
   )
     return;

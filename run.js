@@ -39,6 +39,9 @@ const baseStats = {
   6: [30, 45, 210, 69],
   7: [60, 25, 214, 67],
   8: [55, 20, 227, 70],
+  9: [90, 35, 185, 58],
+  10: [40, 20, 238, 72],
+  11: [65, 15, 225, 68],
 };
 const statNames = ["HP", "SHIELD", "SPEED", "JUMP"];
 const boosts = [10, 5, 8, 3];
@@ -98,6 +101,7 @@ function saveRun() {
           items: area.loot.flatMap((o, i) => (o.dead ? [i] : [])),
           wounds: area.mobs.flatMap((e, i) => (!e.dead && e.hp < e.maxHP ? [[i, e.hp]] : [])),
           bossHP: area.boss?.hp,
+          bossMaxHP: area.boss?.maxHP,
           kills: area.mobs.flatMap((e, i) => (e.dead ? [i] : [])),
           defeated: area.boss?.hp === 0,
         }
@@ -165,6 +169,13 @@ function chooseRecovery(key) {
   if (state!=="recovery" || !run?.pendingRecovery || !run.stats.endless) return;
   const options=recoveryOptions(run), choice=options.find(o=>o.key===key);
   if (!choice) return;
+  applyRecovery(run,choice);
+  run.stats.lastPair=options.map(o=>o.key);
+  delete run.pendingRecovery;
+  start(run.level,true);
+}
+function applyRecovery(run,choice) {
+  const key=choice.key;
   const active=run.stats.effects ??= {};
   if (key==="guard") {
     run.stats.guardPoints=choice.gain;
@@ -172,9 +183,6 @@ function chooseRecovery(key) {
   } else if (key==="double") active.double=(active.double||0)+choice.gain;
   else if (boonSeconds[key]) active[key]=choice.gain;
   else run[key]+=choice.gain;
-  run.stats.lastPair=options.map(o=>o.key);
-  delete run.pendingRecovery;
-  start(run.level,true);
 }
 function recoveryScreen() {
   const run=save.run;
@@ -381,6 +389,7 @@ function pulseButton(age, x, y, width, drawButton) {
     star(x + dir * (width / 2 + 9 + u * 8), y + u * 10, cream, 1 - u);
   }
 }
+const heroPages=()=>Math.ceil(roster.length/3);
 let heroPage = 0;
 const heroes = {
   0: ["PIP", "WIDER COIN REACH", 0],
@@ -390,6 +399,9 @@ const heroes = {
   6: ["ORBIT", "MAGNET BOOST", 1140],
   7: ["POGO", "HIGHER STOMP", 1500],
   8: ["MOMO", "HIGHER AIR JUMP", 1800],
+  9: ["KNIGHT","HEAVY PLATE",1980],
+  10: ["SHADE","FLOATING REAPER",2100],
+  11: ["EMBER","FIRE SPIRIT",1860],
 };
 // Hero IDs remain stable across saved runs, outfits and training.
 const roster = Object.keys(heroes).map(Number);
@@ -430,7 +442,7 @@ function difficulty() {
       "HARDCORE   40 DAMAGE   NO FLAGS   NO SAVES   NO REVIVES",
       "REVIVES START AT 100 COINS AND COST MORE EACH TIME.",
       "STOMP THE GLOWING CORE AFTER A BOSS LANDS",
-      "TRAIL SHOP FOR ITEM GUIDE. VOID BYPASSES ITEM SHIELD.",
+      "SHOP / GEAR FOR ITEMS. VOID BYPASSES ITEM SHIELD.",
       "STAGE REPAIR   EASY 16 SH AND 15 HP   MED 10 SH   HARD 8 SH",
       "DODGE RED AIR STRIKES ON MEDIUM AND ABOVE.",
     ];
@@ -530,9 +542,9 @@ function shop() {
   backdrop("TRAIL SHOP");
   wallet();
   ["HEROES", "SKINS", "GEAR", "TRAIN", "ARMORY"].forEach((name, i) =>
-    button(name, 104 + i * 92, 87, 90, () => {
+    button(name, [105,201,288,375,471][i], 87, [98,88,80,88,98][i], () => {
       feedbackUntil = 0;
-      if (i >= 3) state = i === 3 ? "training" : "armory";
+      if (i >= 3) state = ["training","armory"][i-3];
       else shopPage = focusIndex = i;
     }, i === shopPage),
   );
@@ -555,14 +567,14 @@ function shop() {
           : save.owned.includes(kind + i)
             ? "USE"
             : cost;
-    panel(x - 65, 114, 130, 126, ink);
+    panel(x - 65, 107, 130, 132, ink);
     if (shopPage === 2) {
       const rank = save.upgrades[i];
       gearCard(x,i,rank);
     } else {
       hero(
         x,
-        shopPage === 0 ? 155 : 164,
+        shopPage === 0 ? 153 : 164,
         2,
         1,
         false,
@@ -570,35 +582,35 @@ function shop() {
         shopPage === 0 ? i : save.hero,
         shopPage === 0 ? save.outfits[i] || 0 : i,
       );
-      label(shopPage === 0 ? heroes[i][0] : skins[i][0], x, shopPage === 0 ? 156 : 170, 1, gold);
+      label(shopPage === 0 ? heroes[i][0] : skins[i][0], x, shopPage === 0 ? 154 : 170, 2, gold);
       if (!shopPage) {
         const v = heroStats(i);
-        label(v.hp + " HP  " + v.shield + " SH", x, 166, 1, "#90e7ff");
-        label(v.speed + " SPD  " + v.jump + " JMP", x, 176, 1, "#a5eccb");
-        label(heroes[i][1], x, 186);
+        label(v.hp + " HP  " + v.shield + " SH", x, 169, 1, "#abefff");
+        label(v.speed + " SPD  " + v.jump + " JMP", x, 179, 1, "#bbffda");
+        label(heroes[i][1], x, 189);
       }
     }
     const shownRank=save.upgrades[i];
-    button(price, x, 214, 100, () => kind==="upgrade" ? purchaseRank(i,shownRank) : buy(kind, i), price === "USE");
+    button(price, x, 215, 118, () => kind==="upgrade" ? purchaseRank(i,shownRank) : buy(kind, i), price === "USE");
   }
   label(
     t < feedbackUntil
       ? feedback
       : shopPage === 2
-        ? "ITEM UPGRADES   "+(gearPage+1)+"/"+pages
+        ? "GEAR   "+(gearPage+1)+"/"+pages
         : shopPage === 1
           ? heroes[save.hero][0] + "   SKINS UNLOCK FOR ALL HEROES"
-          : "HEROES   " + (heroPage + 1) + "/3",
+          : "HEROES   " + (heroPage + 1) + "/" + heroPages(),
     288,
-    248,
-    1,
+    244,
+    2,
     gold,
   );
   if (shopPage === 0 || shopPage === 2) {
     for (const dir of [-1, 1]) pageArrow(288 + dir * 222, 177, dir, () => {
       if (shopPage === 2) gearPage = (gearPage+dir+pages)%pages;
       else {
-        heroPage = (heroPage + dir + 3) % 3;
+        heroPage = (heroPage + dir + heroPages()) % heroPages();
         // Keep the same arrow focused even on the single-card page.
         focusIndex = 5 + Math.min(3, roster.length - 3 * heroPage) + (dir > 0 ? 1 : 0);
       }
@@ -606,7 +618,7 @@ function shop() {
     });
   }
   button("BACK", 288, 277, 118, () => (state = "menu"));
-  button("ITEMS", 447, 277, 116, () => state = "guide");
+
 }
 function results() {
   rect(0, 0, W, H, "#081124ad");

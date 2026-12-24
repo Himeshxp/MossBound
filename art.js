@@ -50,6 +50,8 @@ const fontRows = glyphs.map(glyph =>
 );
 function label(str, x, y, s = 1, c = cream, pad = 0) {
   str = String(str);
+  // A single dark baseline keeps small captions readable over scenery.
+  const shade=s===1 && !pad && c!==ink;
   x = R(x - ((str.length * 6 - 1) * s) / 2);
   for (let ch of str) {
     let glyph = fontRows[letters.indexOf(ch)];
@@ -57,7 +59,8 @@ function label(str, x, y, s = 1, c = cream, pad = 0) {
       for (let j = 0; j < 7; j++) {
         let bits = glyph[j];
         for (let i = 0; i < 5; i++)
-          if (bits & (16 >> i))
+          if (bits & (16 >> i)) {
+            if (shade && !(glyph[j+1] & (16 >> i))) rect(x+i,y+j+1,1,1,"#0a1729");
             rect(
               x + i * s - pad,
               y + j * s - pad,
@@ -65,6 +68,7 @@ function label(str, x, y, s = 1, c = cream, pad = 0) {
               s + 2 * pad,
               typeof c === "function" ? c(j) : c,
             );
+          }
       }
     x += 6 * s;
   }
@@ -76,7 +80,7 @@ function panel(x, y, w, h, c, r = 4) {
 }
 let pointer, purchaseFlash;
 function priceFace(amount, x, y, w, hot) {
-  const ready = save.wallet >= amount;
+  const ready = typeof amount==="string" || save.wallet >= amount;
   const left = R(x - w / 2);
   const title = String(amount);
   const symbol = R(x - title.length * 6 - 5);
@@ -161,6 +165,7 @@ function button(name, x, y, w, run, bright = false, icon = false) {
   const hovered = !keyboardFocus && hit(pointer);
   const hot = selected || hovered;
   const price = typeof name === "number";
+  const claim = name==="CLAIM";
   const screen=state;
   const activate = () => {
     if (state!==screen) return;
@@ -169,12 +174,12 @@ function button(name, x, y, w, run, bright = false, icon = false) {
     const before = save.wallet;
     run();
     if (price && save.wallet<before) recentPurchase={screen,x,y:baseY,at:t};
-    if (price && save.wallet < before) purchaseFlash = { x, y: baseY, start: t, screen: state };
+    if ((price && save.wallet < before) || (claim && save.wallet > before)) purchaseFlash = { x, y: baseY, start: t, screen: state };
   };
   buttons.push({ hit, run: activate, option: true });
   w -= 4;
-  if (price) {
-    const lift = hot && save.wallet >= name ? (pointer.isDown ? 1 : -1) : 0;
+  if (price || claim) {
+    const lift = hot && (claim || save.wallet >= name) ? (pointer.isDown ? 1 : -1) : 0;
     return priceFace(name, x, baseY + lift, w, hot);
   }
   const isBack = name === "BACK",
@@ -714,7 +719,6 @@ function draw(q) {
   if (Object.hasOwn(journalScreens,state)) journalScreens[state]();
   else if (state === "quests") questScreen();
   else if (state === "recovery") recoveryScreen();
-  else if (state === "guide") itemGuide();
   else if (state === "itemDetail") itemDetail();
   else if (state === "settings") settingsPage();
   else if (state === "keyboard") keyboardPage();

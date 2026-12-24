@@ -23,10 +23,10 @@ function interact() {
   }
 }
 const guardians = [
-  {key:"warden", name:"WARDEN", hp:190, metal:"#754163", edge:"#b57582", light:"#ff633b"},
-  {key:"frostJaw", name:"FROST JAW", hp:300, metal:"#276aa6", edge:"#7beaff", light:"#6effff"},
-  {key:"voidMoth", name:"VOID MOTH", hp:400, metal:"#6035aa", edge:"#e183ff", light:"#ff65cf"},
-  {key:"ashKing", name:"ASH KING", hp:480, metal:"#9e3027", edge:"#ff8e39", light:"#ffdd58"},
+  {key:"warden", name:"WARDEN", hp:380, metal:"#754163", edge:"#b57582", light:"#ff633b"},
+  {key:"frostJaw", name:"FROST JAW", hp:600, metal:"#276aa6", edge:"#7beaff", light:"#6effff"},
+  {key:"voidMoth", name:"VOID MOTH", hp:800, metal:"#6035aa", edge:"#e183ff", light:"#ff65cf"},
+  {key:"ashKing", name:"ASH KING", hp:960, metal:"#9e3027", edge:"#ff8e39", light:"#ffdd58"},
 ];
 function guardianHistory(profile) {
   const old = profile.guardianHistory;
@@ -48,8 +48,8 @@ function makeBoss() {
   const mixed = stats.seed != null && (stats.endless || mode >= 2);
   const type = mixed ? shuffled([0,1,2,3],runRandom(stats.seed,30000 + Math.floor(round/4)))[round%4] : round%4;
   const form = guardians[type], baseHP = guardians[round%4].hp;
-  const maxHP = stats.endless ? (round < 4 ? baseHP : 480 + 40*Math.min(round-3,6))
-    : Math.max(190, baseHP + (mode-1)*10);
+  const maxHP = stats.endless ? (round < 4 ? baseHP : 960 + 80*Math.min(round-3,6))
+    : Math.max(380, baseHP + (mode-1)*20);
   return { ...form, type, round, left:(level===2?159:163)*T, right:180*T, cycle:0, height:92, open:false, x: 172 * T, y: 13 * T, hp: maxHP, maxHP, clock: 0, safe: 0, active: false };
 }
 function stomp(held) {
@@ -81,7 +81,7 @@ function warden(d, last, held) {
     if (b.type === 2 && alt) b.pattern = "dive";
     const pressure = Math.min(b.round, 7)*0.025;
     b.wind = 1.15 - mode*0.09 - (phase-1)*0.06 - pressure;
-    b.rest = b.wind + (b.pattern==="sweep" ? 0.94 : b.pattern==="dive" ? 1.32 : 1.06) - mode*0.045;
+    b.rest = b.wind + 0.7*((b.pattern==="sweep" ? 0.94 : b.pattern==="dive" ? 1.32 : 1.06) - mode*0.045);
     b.from = b.x;
     b.to = clamp(effects.cloak ? b.x : p.x,b.left+56,b.right-56);
     b.phase = phase;
@@ -93,7 +93,7 @@ function warden(d, last, held) {
     b.x = b.from+(b.to-b.from)*f*f*(3-2*f);
     // A sweep leaves room to run underneath. Dives hang before impact.
     const arc = b.pattern==="dive" ? Math.pow(f,1.65) : f;
-    b.y = 234 - (sweep ? 61 : 105)*4*arc*(1-arc);
+    b.y = 234 - (sweep ? 74 : 121)*4*arc*(1-arc);
   } else {
     if (!b.open) {
       b.open = true;
@@ -114,7 +114,7 @@ function warden(d, last, held) {
       b.echo = true;
       for (const dir of [-1,1]) shoot(b.x,226,dir*143);
     }
-    if (age > b.rest + 2.85-mode*0.22) {
+    if (age > b.rest + 2.45-mode*0.18) {
       b.clock = 0;
       b.cycle++;
       b.pattern = null;

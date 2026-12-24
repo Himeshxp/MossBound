@@ -57,6 +57,28 @@ function thinPickups(list,seed) {
     delete skipped.key;
   }
 }
+// Add 30% to the actual surviving count. Append so old save indices stay valid.
+function addBonusPickups(seed) {
+  const rng=runRandom(seed,73);
+  const count=loot.filter(o=>o.key && !o.dead).length;
+  let extra=Math.floor(count*0.3+rng());
+  if (!extra) return;
+  const sites=[];
+  for (const b of blocks) if (!b.lift) {
+    for (let x=b.x+T/2;x<b.x+b.w;x+=T) {
+      const y=b.y-T;
+      if (x>8*T && x<(m.end-12)*T && coinSite(x,y)) sites.push({x,y});
+    }
+  }
+  for (const {x,y} of shuffled(sites,rng)) {
+    if (loot.some(o=>!o.dead && (o.key ? Math.abs(x-o.x)<6*T :
+        Math.abs(x-o.x)<16 && Math.abs(y-o.y)<18))) continue;
+    const key=rollItem(rng,mode);
+    if (!key) break;
+    loot.push({x,y,type:2,key});
+    if (!--extra) break;
+  }
+}
 function normalizeGear(ranks) {
   // Earlier purchases bundled these four durations with Shield or Magnet.
   return gearKeys.map((k,i)=>{
@@ -86,11 +108,25 @@ function gearStat(k,rank) {
 function eligibleItem(k) {
   return Object.hasOwn(items,k) && !exclusions[mode]?.includes(k);
 }
+// One copy per type. Swapping never consumes the previous purchase.
+function equipPickup(k,expected) {
+  if (state!=="itemDetail" || inspected!==k || save.reserved!==expected) return;
+  if (k!==expected && !save.storedItems.includes(k)) return;
+  if (expected) save.storedItems.push(expected);
+  if (expected===k) delete save.reserved;
+  else {
+    save.storedItems.splice(save.storedItems.indexOf(k),1);
+    save.reserved=k;
+  }
+  persist();
+  fx("select");
+}
 function buyPickup(k) {
-  if (state!=="itemDetail" || inspected!==k || save.reserved || !Object.hasOwn(items,k)) return;
+  if (state!=="itemDetail" || inspected!==k || save.reserved===k || save.storedItems.includes(k) || !Object.hasOwn(items,k)) return;
   const price=pickupPrice(k);
   if (save.wallet<price) return fx("hit");
   save.wallet-=price;
+  if(save.reserved) save.storedItems.push(save.reserved);
   save.reserved=k;
   persist();
   fx("purchase");
@@ -127,7 +163,7 @@ function beginItems() {
     if (!eligibleItem(k)) continue;
     const value = stats.effects?.[k];
     if (!Number.isFinite(value) || value<=0) continue;
-    if (items[k][2] || k==="shield") effects[k]=Math.min(value,stats.endless && boonSeconds[k] || itemValue(k));
+    if (items[k][2] || k==="shield") effects[k]=Math.min(value,(stats.endless || activity?.kind==="expedition") && boonSeconds[k] || itemValue(k));
     if (k==="double" && Number.isSafeInteger(value)) effects.double=value;
     if (k==="extra") effects.extra=Math.min(Math.floor(value),limits.maxExtra);
   }

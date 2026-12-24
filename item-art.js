@@ -144,7 +144,7 @@ function itemHud() {
     rect(35,15,59*(itemMotion()?f.left/f.total:1),2,gold);
   }
 }
-let inspected, itemBack;
+let inspected;
 const gearNames={reach:"REACH",bounty:"BOUNTY"};
 function itemSummary(k) {
   const n=items[k]?.[2] ? limits[k] : itemValue(k);
@@ -164,7 +164,6 @@ function infoCard(k,x,y,w,h,c) {
   const hot=keyboardFocus?focusIndex===buttons.length:hit(pointer);
   buttons.push({option:true,hit,run:()=>{
     inspected=k;
-    itemBack=state;
     state="itemDetail";
   }});
   panel(x-w/2,y,w,h,hot?cream:c);
@@ -182,19 +181,10 @@ function gearCard(x,i,rank) {
   else pickup(x,138,i-4);
   label(items[k]?.[0] || gearNames[k],x,159,1,c);
   label(gearStat(k,rank),x,171);
-  label("LV "+rank+"/3",x,183,1,"#b0d7ec");
+  const status=save.reserved===k?"EQUIPPED":save.storedItems.includes(k)?"STORED":"";
+  label("LV "+rank+"/3  "+status,x,183,1,status?gold:"#b0d7ec");
 }
-function itemGuide() {
-  backdrop("ITEM GUIDE");
-  Object.keys(items).forEach((k,i)=>{
-    const x=104+i%5*92+(i>=10?92:0), y=69+Math.floor(i/5)*63,c=itemColor(k);
-    infoCard(k,x,y,88,59,c);
-    itemSprite(k,x,y+18,2);
-    label(items[k][0],x,y+34);
-    label(tiers[items[k][1]][0],x,y+46,1,c);
-  });
-  button("BACK",288,276,138,()=>state="shop");
-}
+let pickupLock;
 function itemDetail() {
   const k=inspected,def=items[k],c=def?itemColor(k):gold;
   backdrop(def?.[0] || gearNames[k]);
@@ -202,23 +192,31 @@ function itemDetail() {
   else pickup(288,99,k==="reach"?0:1);
   label(def?tiers[def[1]][0]:"PERMANENT GEAR",288,132,2,c);
   label(def?.[3] || (k==="reach"?"EXTENDS COIN PICKUP RANGE.":"BONUS COINS PER NON BOSS KILL."),288,161);
-  label(itemSummary(k),288,181,1,c);
+  const summary=itemSummary(k);
+  label(summary,288,176,summary.length<=37?2:1,c);
   if (def) {
     const rule=def[2]?itemValue(k)+" SEC / REFRESHES ON PICKUP":
       ({shield:"REFILLS TO CAP",double:"ADDS TO REMAINING COINS",extra:"LASTS ALL RUN"})[k] || "INSTANT";
-    label(rule,288,202);
+    label(rule,288,198);
   }
   const i=gearKeys.indexOf(k),rank=save.upgrades[i],cost=shopPrice("upgrade",i);
-  label("LV "+rank+"/3   "+gearStat(k,rank)+(cost?" TO "+gearStat(k,rank+1):" MAX"),288,215,1,gold);
+  label("LV "+rank+"/3   "+gearStat(k,rank)+(cost?" TO "+gearStat(k,rank+1):" MAX"),288,211,1,gold);
   if (def) {
-    const note=save.reserved ? "HELD   "+items[save.reserved][0] :
-      k==="bomb"?"AUTO USE NEAR AN ORDINARY FOE":k==="medkit"?"AUTO USE WHEN HURT":"AUTO USE ON NEXT ELIGIBLE PLAY";
-    label(note+(exclusions[3].includes(k)?" / EXCLUDED IN HARDCORE":""),288,229);
-    const price=pickupPrice(k);
-    button(save.reserved?"HELD":"BUY "+price,287,270,118,()=>buyPickup(k));
+    const held=save.reserved, equipped=held===k, stored=save.storedItems.includes(k);
+    const note=equipped ? "EQUIPPED" : stored ? "STORED" : "BUY AND EQUIP";
+    label(note+(held && !equipped?" / STORE "+items[held][0]:"")+
+      (exclusions[3].includes(k)?" / NO HARDCORE":""),288,225);
+    label(k==="bomb"?"AUTO USE NEAR FOES":k==="medkit"?"AUTO USE WHEN HURT":"AUTO USE IN PLAY",286,244,1,gold);
+    const action=equipped?"UNEQUIP":stored?"EQUIP":"BUY "+pickupPrice(k);
+    button(action,286,270,132,()=> {
+      if (pickupLock?.key===k && t < pickupLock.until) return;
+      pickupLock={key:k,until:t+0.32};
+      if (equipped || stored) equipPickup(k,held);
+      else buyPickup(k);
+    },equipped || stored);
   }
   label("WALLET "+save.wallet,288,66,1,gold);
   label("UPGRADE",437,244,1,gold);
   button(cost??"MAX",437,270,126,()=>purchaseRank(i,rank));
-  button("BACK",138,270,112,()=>state=itemBack);
+  button("BACK",138,270,126,()=>state="shop");
 }

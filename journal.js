@@ -225,11 +225,12 @@ const trails={
 };
 function expeditionScreen() {
   backdrop("EXPEDITION");
-  label("THREE TRAILS AND A BOSS",288,88,2,gold);
-  label("CHOOSE YOUR ROUTE AT EACH FORK",288,118);
-  label("MEDIUM   NO CHECKPOINTS OR REVIVES",288,137);
-  label("BANK 75 COINS PER LEG OR RISK THE BONUS TO CONTINUE",288,164,1,"#9fe5ff");
-  label("BEST   "+save.bestLegs+" LEGS",288,188,1,gold);
+  label("THREE TRAILS AND A BOSS",288,78,2,gold);
+  label("CHOOSE A ROUTE AT EACH FORK",288,104,2);
+  label("MEDIUM / NO CHECKPOINTS OR REVIVES",288,126,2);
+  label("BANK 75 COINS PER LEG",288,151,2,"#9fe5ff");
+  label("OR RISK THE BONUS AND CONTINUE",288,170,2,"#9fe5ff");
+  label("BEST   "+save.bestLegs+" LEGS",288,191,2,gold);
   button("START",288,226,156,()=>beginActivity("expedition"),true);
   button("BACK",288,270,156,journalBack);
 }
@@ -243,15 +244,40 @@ function offerRoutes() {
   const a=activity;
   const rng=runRandom(a.seed,62000+a.legs*4+a.path.length);
   const pool=maps.map((_,i)=>i).filter(i=>i!==arenaMaps[a.index] && !a.path.includes(i));
-  const choices=shuffled(pool,rng), routes=shuffled(Object.keys(trails),rng);
-  a.options=routes.slice(0,2).map((key,i)=>({key,map:choices[i]}));
+  const choices=shuffled(pool,rng);
+  const hero=save.hero;
+  const max=heroStats(hero);
+  const run=a.started ? {hero,stats,hp:p.hp,shield:p.shield} : {hero,stats:{},...max};
+  // Shuffle ties, then prefer bonuses not seen recently. Only commit on selection.
+  const bonuses=shuffled(recoveryPool(run),rng);
+  const recent=a.recentBonuses || [];
+  const previous=recent.slice(-2);
+  const unseen=bonuses.filter(b=>!recent.includes(b.key));
+  if (unseen.length>=2) bonuses.sort((l,r)=>Number(recent.includes(l.key))-Number(recent.includes(r.key)));
+  else {
+    // At full health and shield only four bonuses qualify. Mix the two
+    // previous pairs instead of alternating the same two forks forever.
+    const first=unseen[0] || bonuses.find(b=>!previous.includes(b.key));
+    const second=bonuses.find(b=>previous.includes(b.key));
+    bonuses.splice(0,2,first,second);
+  }
+  const routes=shuffled(Object.keys(trails).filter(key=>key!=="rest" ||
+    run.hp<max.hp+(run.stats.effects?.extra||0)),rng);
+  if (routes.slice(0,2).some((route,i)=>route==="rest" && bonuses[i].key==="hp")) [routes[0],routes[1]]=[routes[1],routes[0]];
+  a.options=routes.slice(0,2).map((key,i)=>({key,map:choices[i],bonus:bonuses[i]}));
   state="routes";
 }
 function selectRoute(option) {
   if (state!=="routes" || !activity.options.includes(option)) return;
   activity.path.push(option.map);
   activity.route=option.key;
+  const shown=activity.options.map(o=>o.bonus.key);
+  activity.recentBonuses=[...(activity.recentBonuses||[]).slice(-2),...shown];
   start(option.map,false,activity.started);
+  const run={stats,hp:p.hp,shield:p.shield};
+  applyRecovery(run,option.bonus);
+  p.hp=run.hp;
+  p.shield=run.shield;
 }
 function routeScreen() {
   backdrop("CHOOSE A TRAIL");
@@ -259,13 +285,16 @@ function routeScreen() {
   label("LEG "+(a.legs+1)+"   /   TRAIL "+(a.path.length+1)+" OF 3   /   "+a.pending+" COINS AT RISK",288,73);
   a.options.forEach(option=>{
     const x=176+224*a.options.indexOf(option);
-    const [name,description,icon]=trails[option.key];
-    panel(x-106,94,212,146,ink);
-    itemSprite(icon,x,119,3);
-    label(name,x,145,1,gold);
-    label(maps[option.map].name.toUpperCase(),x,162);
-    label(description,x,180,1,"#9fe5ff");
-    button("ENTER",x,213,148,()=>selectRoute(option));
+    const [name,description]=trails[option.key];
+    const bonus=option.bonus;
+    panel(x-106,88,212,152,ink);
+    itemSprite(bonus.icon,x,109,2);
+    label(bonus.name,x,126,2,gold);
+    label(bonus.text,x,145,1,"#90ffea");
+    label(name,x,162,1,gold);
+    label(description,x,174,1,"#9fe5ff");
+    label(maps[option.map].name.toUpperCase(),x,188);
+    button("ENTER",x,215,148,()=>selectRoute(option));
   });
   button("QUIT",288,270,128,leaveActivity);
 }

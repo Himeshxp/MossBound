@@ -207,3 +207,81 @@ function traveler(id, part, pal, h, sway, dye) {
   part(model.coat, 13 + h);
   if (dye) part(["......kzzzzzzzk.....", ".......kzzezzk......"], 13 + h);
 }
+
+// Full silhouettes for the plate helmet, hovering cloak and living flame.
+// Shade's scythe is part of the sprite and has no attack hitbox.
+const spiritHeroes={
+  9:{suit:["#d63654","#ff7756","#891b40"],rows:[
+    ".....kkkkkk.........",
+    "...kkllrrrlkk.......",
+    "..klrrddkrrrk.......",
+    "..krddk..krdk.......",
+    "..kdk..kkkkkkkk.....",
+    "...k..kceeecccck....",
+    ".....kceellcccbck...",
+    "....kceccgcccccbk...",
+    "....kccbbgbbbbbbk...",
+    "....kbkkkkkkkkkkk...",
+    "....kbckkekkekkck...",
+    "....kbbceccccccck...",
+    ".....kbbckckckck....",
+    "....krkbbcccccbk....",
+    "...kllrkkggggkkck...",
+    "..krrkceckggkcecck..",
+    "..krdkcbccggcbbcbk..",
+    ".krrdkbbcecccbkbk...",
+    ".krddkgggggggggk....",
+    "kdddkckbbccbbcck....",
+    "kkkkkkkkkkkkkkkk...."
+  ]},
+  10:{suit:["#7046bf","#b598ff","#38255f"],rows:[
+    "....kkkkkk..........",
+    "..kkceeecck.........",
+    ".kcecckkgbk.........",
+    "kcckk...kgk.kkk.....",
+    "kck.....kkkklrrk....",
+    "kk....kkllrrrrrrk...",
+    ".....kllrrrdddddkk..",
+    ".....klrrdkkkkkkkrk.",
+    "....klrrdkkkkkkkkdk.",
+    "....krrdkkeekkeekdk.",
+    "....krddkkllkkllkdk.",
+    "....kdddkklkkklkkdk.",
+    "....kdrddkkkkkkkdk..",
+    "...kkrlrrddddddrrk..",
+    "...kgkdrllgggllrdkk.",
+    "..kggkrddkgwgkdrdrk.",
+    "..kgkkrddrkgkdrddbk.",
+    "..kgkldrdrrrdrddkk..",
+    ".kgkkdrddrrddrdk....",
+    ".kgkdrdrrddrdldk....",
+    ".kkkrddlkddkddrk....",
+    "...kldkkkdk.kkdk....",
+    "..kkk...kk....kk...."
+  ]},
+  11:{suit:["#ff622d","#ffba42","#a21a43"],rows:[
+    "..........l.........",
+    ".........ll.........",
+    "........lgl...l.....",
+    ".....l..lgl..rl.....",
+    ".....lrlggglrrl.....",
+    "....lglggwgggrrl....",
+    "....lgggwewgggll....",
+    "...rlgwweewwwgglr...",
+    "...rlgwkkkkkkkkgr...",
+    "...drgkkkeekkeekr...",
+    "...drgkkkggkkggkr...",
+    "....drgkkkkkkkkr....",
+    ".....drgggggggr.....",
+    "....kkdrrrrrrdkk....",
+    "...krlkddggddklrk...",
+    "..lkrgkrgewgrkgrkl..",
+    "..lggekrlgglrkeggl..",
+    "...lrkkdrllrdkkrl...",
+    ".....kdrggggrdk.....",
+    ".....krrkddkrrk.....",
+    ".....klgk..kglk.....",
+    "....klggk..kgglk....",
+    "....kkkkk..kkkkk...."
+  ]}
+};

@@ -124,7 +124,7 @@ function questScreen() {
     label(n+"/"+q.target,241,y+23);
     pickup(291,y+20,0);
     label(q.coins,317,y+16,1,gold);
-    if (questReady(q)) button("CLAIM",427,y+19,128,()=>collectQuest(q.id),true);
+    if (questReady(q)) button("CLAIM",427,y+19,128,()=>collectQuest(q.id));
     else label(save.quests.claimed[q.id]?"CLAIMED":"IN PROGRESS",427,y+16,1,
       save.quests.claimed[q.id]?"#62e6b3":"#aac7d9");
   });

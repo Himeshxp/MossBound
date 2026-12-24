@@ -31,8 +31,8 @@ save.wallet ??= 0;
 save.quests = normalizeQuests(save.quests, Date.now());
 save.hero ??= 0;
 save.weapon ??= null;
-save.fireRanks ??= [0, 0, 0, 0];
-save.weaponRanks ??= weapons.map(() => [0,0,0]);
+save.fireRanks = weapons.map((_,i)=>save.fireRanks?.[i] ?? 0);
+save.weaponRanks = weapons.map((_,i)=>save.weaponRanks?.[i] ?? [0,0,0]);
 save.autoFire ??= true;
 save.volume ??= 8;
 save.music ??= 6;
@@ -55,6 +55,7 @@ save.mode ??= 0;
 save.owned ??= ["hero0", "skin0"];
 save.upgrades = normalizeGear(save.upgrades);
 if (!Object.hasOwn(items,save.reserved)) delete save.reserved;
+save.storedItems=Object.keys(items).filter(k=>k!==save.reserved && save.storedItems?.includes(k));
 save.records ??= [];
 initJournal(save);
 save.outfits ??= {};
@@ -220,7 +221,11 @@ function start(i, resume = false, carry = false, rank = 0) {
   for (const id of old?.kills || []) if (mobs[id]) mobs[id].dead = true;
   if (old?.defeated && boss) boss.hp = 0;
   respawn(hp, shield);
-  if (boss && old?.bossHP != null) boss.hp = old.bossHP;
+  if (boss && old?.bossHP != null) {
+    // Preserve the defeated fraction for checkpoints from before the HP increase.
+    const previousMax=old.bossMaxHP || boss.maxHP/2;
+    boss.hp=Math.min(boss.maxHP, Math.round(old.bossHP*boss.maxHP/previousMax));
+  }
   state = "play";
   arrival = { at: t, revived: false };
   if (!carry) fx("start");
@@ -454,8 +459,7 @@ function action(k) {
       state = "pause";
       saveRun();
     } else if (state === "pause") state = "play";
-    else if (state === "itemDetail") state = itemBack;
-    else if (state === "guide") state = "shop";
+    else if (state === "itemDetail") state = "shop";
     else if (state === "reset") state = "profile";
     else if (state === "info") state = "modes";
     else if (["keyboard","layout","debug"].includes(state)) {
@@ -573,6 +577,7 @@ function buildStage() {
     if (!o.key) o.dead=true;
   }
   thinPickups(loot,m.stageSeed ?? level);
+  addBonusPickups(m.stageSeed ?? level);
 }
 
 let pad = {};

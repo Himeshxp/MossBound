@@ -41,7 +41,8 @@ function hero(x, y, s, face, run, jump, model = save.hero, dye = save.skin) {
     ["#e48012", "#fff787", "#a53f27"],
     ["#35445f", "#79859d", "#202033"],
   ];
-  [pal.r, pal.l, pal.d] = dye || !model ? colors[dye] : travelers[model - 3].suit;
+  const special=spiritHeroes[model];
+  [pal.r, pal.l, pal.d] = dye || !model ? colors[dye] : (special || travelers[model - 3]).suit;
   if (dye) {
     pal.trim = pal.z = ["", "#b4ffff", "#ffef8a", "#ce95ff"][dye];
     pal.g = pal.z;
@@ -49,6 +50,19 @@ function hero(x, y, s, face, run, jump, model = save.hero, dye = save.skin) {
     pal.b = ["", "#285283", "#803f27", "#42345f"][dye];
   }
   const part = (rows, dy) => sprite(rows, x, y + dy * s, pal, s, face < 0);
+  if (special) {
+    const float=model===10 && run ? -2-(save.reduceMotion?0:R(Math.sin(t*7))) : 0;
+    part(special.rows,float);
+    if (model===11 && !save.reduceMotion) {
+      const phase=Math.floor(t*6)%3;
+      part(["....g...........l...",".............e......"],2-phase);
+    }
+    if (model!==9) return;
+    // Plate boots follow the shared run cycle.
+    part(run && f%2 ? ["....kbbk....kccck...","...kccck....kkkkk...","...kkkkk............"] :
+      [".....kbbbk.kbbbk....",".....kccck.kcccck...",".....kkkkk.kkkkkk..."],20);
+    return;
+  }
   part(
     jump || (run && f === 0)
       ? [".....kkkk..kkkk.....", "...kkbbbk..kbbbk....", "...kabbk....kaak....", "....kkk......kk....."]

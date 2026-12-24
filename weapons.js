@@ -77,7 +77,35 @@ const weapons = [
       "....kkk.kk...........",
     ],
   },
+  {
+    name:"SWORD",cost:840,damage:10,range:48,delay:0.31,speed:0,color:"#a8daff",
+    pixels:[
+      ".....kk...............",
+      ".....kgkkkkkkkkkkkkk..",
+      "kk...kgkwwwwwwwwwwwwk.",
+      "kgdddggrllllllllllwwlk",
+      "kk...kgkbbbbbbbbbbbbk.",
+      ".....kgkkkkkkkkkkkkk..",
+      ".....kk..............."
+    ]
+  },
+  {
+    name:"SHOTGUN",cost:2460,damage:8,pellets:3,range:155,delay:0.66,speed:490,color:"#ffa27b",
+    pixels:[
+      ".........kk....k....k.",
+      ".......kkbbkkkkkkkkkkk",
+      "kkkkkkkkwllllllbbbbblk",
+      "kgggggddbbbbkkkkkkkkkk",
+      "kdddddkkkkrkgdgdgdk...",
+      "kddkk..kdkk.kkkkkk....",
+      "kkk...kdk.............",
+      "......kk.............."
+    ]
+  },
 ];
+// Saved IDs stay fixed. Only the display order changes.
+const armoryOrder=[0,4,1,2,5,3];
+let armoryPage=0;
 const weaponInk = {
   k: "#142036",
   l: "#b8dceb",
@@ -121,24 +149,24 @@ let tuning = 0;
 function weaponValues(i, ranks = save.weaponRanks[i], fire = save.fireRanks[i]) {
   const w = weapons[i];
   return [+(1/w.delay*(1+fire*0.15)).toFixed(2), Math.round(w.range*(1+ranks[0]*0.08)),
-    3+ranks[1]*4, w.damage+ranks[2]*(i>=2 ? 2 : 1)];
+    3+ranks[1]*4, w.damage+ranks[2]*(i===2 || i===3 ? 2 : 1)];
 }
 function tune() {
   backdrop(weapons[tuning].name + " UPGRADES");
   wallet();
   const values = weaponValues(tuning);
   const ranks = [save.fireRanks[tuning], ...save.weaponRanks[tuning]];
-  ["SHOTS / SEC","RANGE","KNOCKBACK","DAMAGE"].forEach((name,j) => {
+  ["ATTACKS / SEC","RANGE","KNOCKBACK",weapons[tuning].pellets?"PER PELLET":"DAMAGE"].forEach((name,j) => {
     const y = 98+j*43, rank = ranks[j];
     const next = ranks.slice();
     next[j]++;
-    label(name,132,y-10,1,cream);
+    label(name,132,y-14,2,cream);
     for (let k=0;k<5;k++) rect(88+k*18,y+4,15,6,k<rank?gold:"#537490");
     const after = weaponValues(tuning,next.slice(1),next[0])[j];
-    label(rank===5 ? values[j] : values[j]+" TO "+after,282,y-4,1,"#90ffea");
+    label(rank===5 ? values[j] : values[j]+" TO "+after,282,y-7,2,"#90ffea");
     button(ratePrices[rank] ?? "MAX",436,y,116,()=>upgradeRate(tuning,j));
   });
-  label(t<feedbackUntil ? feedback : "UPGRADES APPLY TO THIS WEAPON",288,249,1,gold);
+  label(t<feedbackUntil ? feedback : "UPGRADES APPLY TO THIS WEAPON",288,244,2,gold);
   button("BACK",288,278,120,()=>state="armory");
 }
 const fireDelay = i => weapons[i].delay / (1 + 0.15 * save.fireRanks[i]);
@@ -162,17 +190,22 @@ function armory() {
   backdrop("ARMORY");
   button("BACK", 451, 48, 110, () => (state = "shop"));
   wallet();
-  label("AUTO FIRE IN SETTINGS   "+controlHint("fire")+" TO ATTACK FASTER", 288, 72);
-  for (const [i, w] of weapons.entries()) {
-    const x = 120 + i * 112,
+  label("AUTO FIRE IN SETTINGS",288,70,2,"#bceaff");
+  const pages=armoryOrder.length/3;
+  for (const dir of [-1,1]) pageArrow(288+dir*222,174,dir,()=>{
+    armoryPage=(armoryPage+dir+pages)%pages;
+    feedbackUntil=0;
+  });
+  for (const [slot,i] of armoryOrder.slice(armoryPage*3,armoryPage*3+3).entries()) {
+    const x=151+137*slot, w=weapons[i],
       owned = save.owned.includes("weapon" + i),
       active = save.weapon === i;
-    panel(x - 53, 93, 106, 176, active ? "#216867" : ink);
+    panel(x - 64, 93, 128, 176, active ? "#216867" : ink);
     rect(x - 39, 96, 78, 2, w.color);
-    const scale = i === 3 ? 3 : 4;
+    const scale = 3;
     ctx.save();
-    ctx.translate(x, 121);
-    if (i === 0) ctx.rotate(-0.46);
+    ctx.translate(x, 122);
+    ctx.rotate(i===1 ? 0.45 : i===0 || i===4 ? -0.32 : -0.1);
     sprite(
       w.pixels,
       (-w.pixels[0].length * scale) / 2,
@@ -181,21 +214,21 @@ function armory() {
       scale,
     );
     ctx.restore();
-    label(w.name, x, 149, 2, w.color);
-    label(weaponValues(i)[3] + " DMG", x, 167);
-    label(weaponValues(i)[1] + " PX   RATE " + save.fireRanks[i] + "/5", x, 179, 1, "#9fe5ff");
+    label(w.name, x, 146, 2, w.color);
+    label((w.pellets?"3 X ":"")+weaponValues(i)[3] + " DMG", x, 161,2);
+    label(weaponValues(i)[1] + " PX   RATE " + save.fireRanks[i] + "/5", x, 180, 1, "#9fe5ff");
     button(
       owned ? (active ? "REMOVE" : "EQUIP") : w.cost,
       x,
       207,
-      96,
+      114,
       () => equipWeapon(i),
       owned && !active,
     );
-    if (owned) button("TUNE",x,245,96,()=>{ tuning=i; feedbackUntil=0; state="tune"; });
-    else label("LOCKED", x, 241, 1, "#98aac4");
+    if (owned) button("TUNE",x,245,114,()=>{ tuning=i; feedbackUntil=0; state="tune"; });
+    else label("LOCKED", x, 238, 2, "#c7def6");
   }
-  label(t < feedbackUntil ? feedback : "TUNE   RATE   RANGE   KNOCKBACK   DAMAGE", 288, 276, 1, gold);
+  label(t < feedbackUntil ? feedback : "WEAPONS   "+(armoryPage+1)+"/"+pages, 288, 276, 2, gold);
 }
 // Trace a horizontal segment against solid terrain and live bodies.
 // Aiming may turn the player around, but never changes the shot height.
@@ -245,11 +278,12 @@ function attack(automatic = false) {
   autoWait = shotDelay * 2.5;
   swing = 0.2;
   p.face = aim;
-  fx(["swing", "arrow", "pistol", "sniper"][save.weapon]);
+  fx(["swing", "arrow", "pistol", "sniper", "swing", "sniper"][save.weapon]);
   if (!w.speed) {
     if (hit.target) weaponHit(hit.target, aim, stats);
   } else {
-    projectiles.push({ x, y, dir: aim, left: stats[1], stats, w });
+    for (const slope of w.pellets ? [-0.12,0,0.12] : [0])
+      projectiles.push({ x, y, dir: aim, left: stats[1], stats, w, slope });
     burst(x + aim * 12, y, w.color, 3);
   }
 }
@@ -262,14 +296,21 @@ function advanceWeapon(d) {
     attack(true);
   }
   for (const shot of projectiles) {
-    const step = Math.min(shot.left, shot.w.speed * d);
-    const hit = trace(shot.x, shot.y, shot.dir, step);
-    shot.x += shot.dir * hit.distance;
-    shot.left -= step;
-    if (hit.target || hit.wall) {
-      if (hit.target) weaponHit(hit.target, shot.dir, shot.stats);
-      else burst(shot.x, shot.y, shot.w.color, 4);
-      shot.left = 0;
+    let travel = Math.min(shot.left, shot.w.speed*d);
+    // Subdivide angled pellets so spread and wall hits survive slow frames.
+    while (travel>0) {
+      const step=shot.slope ? Math.min(4,travel) : travel;
+      const hit=trace(shot.x,shot.y,shot.dir,step);
+      shot.x+=shot.dir*hit.distance;
+      shot.y+=shot.slope*hit.distance;
+      shot.left-=step;
+      travel-=step;
+      if (hit.target || hit.wall) {
+        if (hit.target) weaponHit(hit.target,shot.dir,shot.stats);
+        else burst(shot.x,shot.y,shot.w.color,4);
+        shot.left=0;
+        break;
+      }
     }
   }
   projectiles = projectiles.filter((o) => o.left > 0);

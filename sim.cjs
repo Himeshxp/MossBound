@@ -307,8 +307,10 @@ function simulate() {
     attack();
     attack();
     advanceWeapon(1);
-    assert.equal(target.hp, 20 - w.damage);
+    assert.equal(target.hp, Math.max(0,20 - w.damage*(w.pellets||1)));
   }
+  equipWeapon(3);
+  target.dead=false;
   target.hp = 20;
   target.y = p.y - 40;
   attack();
@@ -419,7 +421,7 @@ function simulate() {
     assert.equal(mode,n%3===1 ? 0 : 1);
     assert.equal(!!boss,n%3===0);
     if(boss){
-      if(n<=12) assert.equal(boss.maxHP,[190,300,400,480][n/3-1]);
+      if(n<=12) assert.equal(boss.maxHP,[380,600,800,960][n/3-1]);
       seen.add(boss.name);
       p.x=boss.left;
       warden(0,p.y,false);
@@ -453,7 +455,7 @@ function simulate() {
   skins.forEach((_, i) => buy("skin", i));
   save.upgrades.forEach((_, i) => gearSteps.forEach(() => buy("upgrade", i)));
   weapons.forEach((_, i) => equipWeapon(i));
-  assert.equal(300000 - save.wallet, 50352);
+  assert.equal(300000 - save.wallet, 66792);
   weapons.forEach((w, i) => {
     for(let j=0;j<4;j++){
       const before = weaponValues(i);
@@ -466,7 +468,7 @@ function simulate() {
     }
     assert.equal(fireDelay(i), w.delay / 1.75);
   });
-  assert.equal(300000 - save.wallet, 65712);
+  assert.equal(300000 - save.wallet, 89832);
   save.autoFire = true;
   save.weapon = 2;
   save.mode = 0;
@@ -598,7 +600,7 @@ function testItems() {
       start(i);
       const drops=loot.filter(o=>o.key);
       const cap=[5,3,2,1][difficulty];
-      assert(drops.length>=Math.max(1,cap-1) && drops.length<=cap);
+      assert(drops.length>=Math.max(1,cap-1) && drops.length<=cap+Math.ceil(cap*0.3));
       assert(drops.every(o=>items[o.key] && !exclusions[difficulty]?.includes(o.key)));
     }
   }
@@ -778,6 +780,7 @@ function testJournal() {
     for(let i=0;i<3;i++) {
       const options=activity.options;
       assert.notEqual(options[0].key,options[1].key);
+      assert.notEqual(options[0].bonus.key,options[1].bonus.key);
       assert.notEqual(options[0].map,options[1].map);
       offerRoutes();
       assert.deepEqual(activity.options,options);
