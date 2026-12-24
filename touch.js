@@ -1,4 +1,5 @@
 // Use separate pointers so movement and a held jump can overlap.
+const mobileScreen = !!globalThis.matchMedia?.("(pointer: coarse)").matches;
 let touchUI = false;
 const fingers = new Map();
 const touchHeld = (key) => {
@@ -6,9 +7,10 @@ const touchHeld = (key) => {
   return false;
 };
 // Coordinates are in Phaser's fitted 576 x 324 playfield, independent of CSS size.
-function defaultLayout() {
+function defaultLayout(mobile = mobileScreen) {
+  const centers = mobile ? [45,115,391,461,531] : [36,101,409,474,539];
   return ["left","right","use","fire","jump"].map((key,i) => ({
-    key, x:[36,101,409,474,539][i], y:289, size:54, opacity:75
+    key, x:centers[i], y:mobile?279:289, size:mobile?62:54, opacity:75
   }));
 }
 let selectedPad = "jump", dragging = null, draftPads;
@@ -111,7 +113,7 @@ function editLayout() {
   label(pad.size,199,26,2,gold);
   label("OPACITY",365,13);
   label(pad.opacity,365,26,2,gold);
-  button("SAVE",506,23,106,()=>{save.touchPads=draftPads;persist();state="settings";},true);
+  button("SAVE",506,23,106,()=>{save.touchPads=draftPads;save.customPads=true;persist();state="settings";},true);
   button("RESET",506,61,106,()=>{draftPads=defaultLayout();dragging=null;});
   button("BACK",62,61,108,()=>state="settings");
   label(t<messageUntil?settingMessage:"DRAG ANY BUTTON   BACK DISCARDS CHANGES",282,60,1,"#9de6ff");

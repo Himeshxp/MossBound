@@ -2,7 +2,7 @@
 const weapons = [
   {
     name: "BAT",
-    cost: 1500,
+    cost: 540,
     damage: 6,
     range: 36,
     delay: 0.23,
@@ -18,7 +18,7 @@ const weapons = [
   },
   {
     name: "BOW",
-    cost: 3000,
+    cost: 1140,
     damage: 9,
     range: 225,
     delay: 0.4,
@@ -42,7 +42,7 @@ const weapons = [
   },
   {
     name: "PISTOL",
-    cost: 5000,
+    cost: 2160,
     damage: 13,
     range: 320,
     delay: 0.3,
@@ -60,7 +60,7 @@ const weapons = [
   },
   {
     name: "SNIPER",
-    cost: 8000,
+    cost: 2760,
     damage: 19,
     range: 560,
     delay: 0.62,
@@ -116,7 +116,7 @@ function equipWeapon(index) {
   persist();
   fx(buying ? "purchase" : "select");
 }
-const ratePrices = [300, 600, 1200, 1750, 2400];
+const ratePrices = [72, 120, 180, 252, 336];
 let tuning = 0;
 function weaponValues(i, ranks = save.weaponRanks[i], fire = save.fireRanks[i]) {
   const w = weapons[i];

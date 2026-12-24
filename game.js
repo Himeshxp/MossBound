@@ -26,7 +26,9 @@ let save = {};
 try {
   save = JSON.parse(localStorage.mossbound || "{}") || {};
 } catch {}
+save.guardianHistory = guardianHistory(save);
 save.wallet ??= 0;
+save.quests = normalizeQuests(save.quests, Date.now());
 save.hero ??= 0;
 save.weapon ??= null;
 save.fireRanks ??= [0, 0, 0, 0];
@@ -35,20 +37,26 @@ save.autoFire ??= true;
 save.volume ??= 8;
 save.music ??= 6;
 save.showFPS ??= false;
-save.quality ??= save.lite ? 0 : typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 1 : 2;
+save.quality ??= save.lite ? 0 : 2;
+if (!gameSizes.includes(save.gameSize)) save.gameSize=100;
 delete save.lite;
 save.reduceMotion ??= typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 save.contrast ??= false;
 save.autoFull ??= true;
 save.tips ??= true;
 save.bindings ??= structuredClone(keyDefaults);
-save.touchPads ??= defaultLayout();
+// Only migrate untouched phone presets. Keep player-edited positions and sizes.
+if (!save.touchPads || (mobileScreen && !save.customPads &&
+    JSON.stringify(save.touchPads)===JSON.stringify(defaultLayout(false)))) {
+  save.touchPads = defaultLayout();
+}
 save.skin ??= 0;
 save.mode ??= 0;
 save.owned ??= ["hero0", "skin0"];
-save.upgrades ??= [0, 0, 0];
-for (let i = 0; i < 6; i++) save.upgrades[i] ??= 0;
+save.upgrades = normalizeGear(save.upgrades);
+if (!Object.hasOwn(items,save.reserved)) delete save.reserved;
 save.records ??= [];
+initJournal(save);
 save.outfits ??= {};
 save.outfits[save.hero] = save.skin;
 save.scores ??= [];
@@ -126,39 +134,47 @@ function persist() {
 function floorAt(x) {
   return m.land.find(([a, y, w]) => x >= a && x < a + w)[1];
 }
-function start(i, resume = false, carry = false) {
+function start(i, resume = false, carry = false, rank = 0) {
   if (!carry && state !== "modes") preferFullscreen();
   const old = resume ? save.run : null;
+  if (old?.pendingRecovery && old.stats?.endless) {
+    state = "recovery";
+    return;
+  }
   if (!carry) {
-    mode = old?.mode ?? save.mode ?? 1;
+    mode = activity ? 1 : (old?.mode ?? save.mode ?? 1);
     stats = old
       ? { ...old.stats }
       : {
+          debug: state === "debug",
+          prestige: !activity && state!=="debug" && i===0 && rank<=maxPrestige(mode) ? rank : 0,
           seconds: 0,
           kills: 0,
           coins: 0,
           gems: 0,
           clears: 0,
           origin: i,
-          seed: Math.floor(Math.random() * 4294967296),
+          seed: activity?.seed ?? Math.floor(Math.random() * 4294967296),
         };
   }
   if (!carry) {
     stats.endless ??= mode === ENDLESS;
     stats.depth ??= Math.min(i + 1, 12);
-    save.mode = stats.endless ? ENDLESS : mode;
+    if (!activity) save.mode = stats.endless ? ENDLESS : mode;
     stats.slot ??= i;
     if (!old && !stats.endless && mode >= 2) {
       stats.order = routeOrder(stats.seed, i, false);
     }
   } else if (stats.endless) stats.depth++;
   else stats.slot++;
+  if (activity) stats.slot=i;
   // Use the original tuning tables for both legs of an Endless run.
   if (stats.endless) mode = stats.depth % 3 === 1 ? 0 : 1;
   delete stats.rare;
   delete stats.rareType;
   stats.revives ??= 0;
-  stats.player ??= save.player || "GUEST";
+  stats.stageDamaged = old ? (stats.stageDamaged ?? true) : false;
+  stats.player = save.player || "GUEST";
   if (old?.hero != null) {
     save.hero = old.hero;
     save.skin = save.outfits[old.hero] || 0;
@@ -173,12 +189,13 @@ function start(i, resume = false, carry = false) {
     ? Math.max(0, remaining - build.hp)
     : (old?.shield ?? (carry ? p.shield : build.shield));
   level = i;
-  const warden = stats.endless ? stats.depth % 3 === 0 : bossStages[mode].includes(stats.slot);
+  const warden = activity ? activity.arena : stats.endless ? stats.depth % 3 === 0 : bossStages[mode].includes(stats.slot);
   const layout = i >= 3 && old?.items && !old.newRoute ? journeyStage(i - 3, true) : maps[i];
-  m = stats.seed == null
+  m = stats.seed == null || layout.legacy
     ? { ...layout, originalSpikes: layout.spikes, spikes: stageSpikes(layout, mode) }
-    : runStage(i, stats, mode);
+    : runStage(i, stats, mode,activity?.route==="den");
   m.warden = warden;
+  m.condition = endlessCondition(stats);
   // The late stages share a flat 25-tile landing, long enough for a full arena.
   if (warden) m.end = 182;
   else if (i === 2 || i === 12) m.end = 166;
@@ -194,6 +211,7 @@ function start(i, resume = false, carry = false) {
   chest = !!old?.chest;
   boss = m.warden ? makeBoss() : null;
   score = old?.score || 0;
+  stats.stagePaid = old?.score != null ? (old.stats.stagePaid ?? score) : 0;
   shards = old?.shards || 0;
   buildStage();
   for (const id of old?.items || []) if (loot[id]) loot[id].dead = true;
@@ -206,18 +224,20 @@ function start(i, resume = false, carry = false) {
   state = "play";
   arrival = { at: t, revived: false };
   if (!carry) fx("start");
-  if (!stats.endless) save.level = i;
+  if (activity) prepareActivityStage();
+  else if (!stats.endless) save.level = i;
   saveRun();
 }
 function canAirJump() {
   return save.open > 0 || (stats.endless && stats.depth > 1);
 }
-function respawn(hp, shield) {
-  resetWeapon();
+function respawn(hp, shield, recovery=false) {
+  if (recovery) projectiles=[];
+  else resetWeapon();
   shots = [];
   buffer = 0;
   raid = null;
-  if (boss?.hp) boss = makeBoss();
+  if (boss?.hp) boss = {...makeBoss(),hp:boss.hp};
   const x = checkpoint ? m.flag : 3;
   p = {
     x: x * T,
@@ -253,15 +273,16 @@ function burst(x, y, c, n = 10) {
 }
 function hurt(fall = false, spike = false, bonus = 0) {
   if (state !== "play" || (!fall && p.safe > 0)) return;
+  stats.stageDamaged = true;
   fx("hit");
   const damage = mitigate(damageByMode[mode] + bonus, fall);
-  const absorbed = Math.min(p.shield, damage);
+  const absorbed = fall ? 0 : Math.min(p.shield, damage);
   p.shield -= absorbed;
   p.hp = Math.max(0, p.hp - (damage - absorbed));
   burst(p.x, p.y - 10, absorbed ? "#5bdfff" : "#ff8660");
   if (!p.hp) return beginDefeat();
   if (fall || (spike && mode >= 1)) {
-    respawn(p.hp, p.shield);
+    respawn(p.hp, p.shield,true);
     notifyPlayer(checkpoint ? "BACK AT CHECKPOINT" : "BACK AT STAGE START");
   } else {
     p.stun = 0.13;
@@ -276,6 +297,7 @@ function hurt(fall = false, spike = false, bonus = 0) {
 function step(d) {
   if (boss?.victory > 0) {
     boss.victory = Math.max(0,boss.victory-d);
+    if (activity && !boss.victory) return activityClear();
     const beat = Math.floor(boss.victory*6);
     if (beat !== boss.beat && !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       boss.beat = beat;
@@ -290,6 +312,7 @@ function step(d) {
   p.spring -= d;
   p.safe -= d;
   tickItems(d);
+  if (!activity && save.reserved) useReserved();
   if (!outside && !effects.freeze && !effects.cloak) airAttack(d);
   if (state !== "play") return;
   buffer -= d;
@@ -370,7 +393,7 @@ function step(d) {
     if (overlap(b)) {
       // Sweep both surfaces from their pre-carry positions. Prefer stable support at ties.
       if (last <= (b.prev ?? b.y) + 0.01 && p.y >= b.y && p.v >= 0 &&
-          (!p.ground || b.y < p.y || b === support)) {
+          (!p.ground || b.y < p.y || (b === support && b.y === p.y))) {
         if (p.v > 330) burst(p.x, b.y, "#ffedbc", 6);
         p.y = b.y;
         p.ground = b;
@@ -387,9 +410,11 @@ function step(d) {
   if (p.y > 345) return hurt(true);
   interact();
   for (const spike of m.spikes) {
-    if (Math.abs(p.x - (spike[0] + spike[2] / 2) * T) > 40) continue;
+    if (Math.abs(p.x - (spike[0] + spike[2] / 2) * T) > spike[2]*T/2+13) continue;
     if (touchesHazard(hazardPose(m, spike, time), p)) {
+      const before=p;
       hurt(false, true);
+      if (before!==p) return;
       break;
     }
   }
@@ -399,7 +424,7 @@ function step(d) {
   if (state !== "play") return;
   collectLoot(d);
   if (outside) return;
-  if (mode < 2) {
+  if (!activity && mode < 2) {
     const court = level === 2 ? 157 : 162;
     if (m.warden && m.flag !== court && p.x >= court * T) {
       m.flag = court;
@@ -419,11 +444,12 @@ function step(d) {
 function action(k) {
   if (launchAt >= 0 || state === "dying" || waitingForResults()) return;
   if (k === "M") mute();
-  else if (k === "R" && ["play", "pause"].includes(state)) start(stats.origin);
+  else if (k === "R" && ["play", "pause"].includes(state)) restartCurrent();
   else if (k === "I" && ["menu", "modes"].includes(state)) state = "info";
   else if (k === "F") fullscreen();
   else if (k === "ESC" || k === "P") {
-    if (state === "between" || state === "revive" || waitingForResults()) return;
+    if (journalBack()) return;
+    if (state === "between" || state === "recovery" || state === "revive" || waitingForResults()) return;
     if (state === "play") {
       state = "pause";
       saveRun();
@@ -445,6 +471,7 @@ function action(k) {
     if (k === "E") useDoor();
     if (k === "FIRE") attack();
   } else {
+    if (lastScreen && lastScreen!==state) return;
     const options = buttons.filter((b) => b.option);
     if (!options.length) return;
     if (["DOWN", "RIGHT", "S", "D", "UP", "LEFT", "W", "A"].includes(k)) {
@@ -538,12 +565,14 @@ function buildStage() {
       else item(5, floorAt(5) - 1, 2);
     }
   }
-  if (stats.seed != null) scatterRewards(m, loot);
+  if (m.stageSeed != null) scatterRewards(m, loot);
+  placeCoins();
   const random = runRandom(m.stageSeed ?? level, 71);
   for (const o of loot) if (o.type===2 && !o.dead) {
     o.key=rollItem(random,mode);
     if (!o.key) o.dead=true;
   }
+  thinPickups(loot,m.stageSeed ?? level);
 }
 
 let pad = {};
@@ -570,7 +599,15 @@ function create() {
   this.add.image(0, 0, "screen").setOrigin(0);
 
   keys = liveKeys();
-  const refresh = () => requestAnimationFrame(() => this.scale.refresh());
+  const refresh = () => requestAnimationFrame(() => {
+    this.scale.getParentBounds();
+    this.scale.refresh();
+  });
+  if (typeof ResizeObserver !== "undefined") {
+    const observer = new ResizeObserver(refresh);
+    observer.observe(this.scale.parent);
+    this.events.once("shutdown", () => observer.disconnect());
+  }
   document.addEventListener("fullscreenchange",refresh);
   document.addEventListener("webkitfullscreenchange",refresh);
   window.visualViewport?.addEventListener("resize",refresh);
@@ -598,7 +635,7 @@ function create() {
     unlock();
     handleKeys(e);
   });
-  activeInput(matchMedia("(pointer: coarse)").matches ? "touch" : "keyboard");
+  activeInput(mobileScreen ? "touch" : "keyboard");
   this.input.addPointer(3);
   const release = q => {
     fingers.delete(q.id);
@@ -611,11 +648,12 @@ function create() {
     if (state === "layout" && dragging?.id === q.id)
       movePad(dragging.pad,q.x-dragging.dx,q.y-dragging.dy);
   });
-  this.input.on("pointerdown", (q) => {
+  this.input.on("pointerdown", q => {
     keyboardFocus = false;
     unlock();
     activeInput(q.wasTouch ? "touch" : "keyboard");
     if (!q.wasTouch && q.button !== 0) return;
+    if (lastScreen!==state) return;
     const button = buttons.find((b) => b.hit(q));
     if (launchAt >= 0) return;
     if (button) button.run();
@@ -631,6 +669,11 @@ document.addEventListener("visibilitychange", () => {
 });
 function update(_, ms) {
   const now = performance.now();
+  // Do not average time spent on menus or in the background into gameplay FPS.
+  if (state!=="play" || lastScreen!=="play") {
+    fpsStart=fpsValue=undefined;
+    fpsFrames=0;
+  }
   if (fpsStart === undefined) fpsStart = now;
   else fpsFrames++;
   if (now - fpsStart >= 500) {
@@ -640,6 +683,7 @@ function update(_, ms) {
   }
   let d = Math.min(0.05, ms / 1000);
   t += d;
+  if (state==="quests" || state==="menu") refreshQuestDay();
   readPad();
   updatePads();
   progress(d);
@@ -659,22 +703,30 @@ function update(_, ms) {
     focusIndex = state === "modes" ? save.mode : 0;
     lastScreen = state;
   }
-  draw(this.input.activePointer);
+  if (this.gameSize !== save.gameSize) {
+    this.gameSize = save.gameSize;
+    this.scale.parent.style.inset = (100 - save.gameSize) / 2 + "%";
+    this.scale.getParentBounds();
+    this.scale.refresh();
+  }
+  const cursor=this.input.activePointer;
+  draw(cursor);
   if (save.showFPS && state === "play" && fpsValue !== undefined) {
     hudPlate(507, 47, 60, 19);
     label(fpsValue + " FPS", 537, 53, 1, "#87ffcd");
   }
   this.input.setDefaultCursor(
-    buttons.some((b) => b.hit(this.input.activePointer)) ? "pointer" : "default",
+    buttons.some((b) => b.hit(cursor)) ? "pointer" : "default",
   );
   tex.refresh();
 }
 new Phaser.Game({
   type: Phaser.CANVAS,
+  parent: "playfield",
   width: W,
   height: H,
   pixelArt: true,
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  scale: { expandParent: false, mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   scene: {
     create,
     update,

@@ -51,7 +51,7 @@ function drawItemEffects() {
     const a=Math.atan2(o.y-y,o.x-x);
     for (let i=1;i<=3;i++) rect(o.x+Math.cos(a)*i*5,o.y+Math.sin(a)*i*5,2,2,"#fff3adbb");
   }
-  if (effects.shield || flashes.impact) {
+  if (effects.shield || stats.guardPoints || flashes.impact) {
     disc(x,y,18,"#65daff32");
     itemRing(x,y,18,flashes.impact?cream:"#84f5ff",flashes.impact?3:1);
     rect(x-12,y-12,5,2,cream);
@@ -78,9 +78,9 @@ function drawItemEffects() {
     const a=f.left/f.total,u=motion?1-a:0.5;
     ctx.globalAlpha=motion?Math.min(1,a*3):1;
     if (k==="bomb") {
-      disc(f.x,f.y,limits.bomb,"#ff892638");
-      itemRing(f.x,f.y,limits.bomb,gold);
-      itemRing(f.x,f.y,limits.bomb*Math.sqrt(u),cream,4);
+      disc(f.x,f.y,itemValue("bomb"),"#ff892638");
+      itemRing(f.x,f.y,itemValue("bomb"),gold);
+      itemRing(f.x,f.y,itemValue("bomb")*Math.sqrt(u),cream,4);
       const sparks=[4,8,16][save.quality];
       for(let i=0;i<sparks;i++) {
         const angle=i*2.4, r=u*(48+28*noise(i));
@@ -125,6 +125,12 @@ function itemRemaining(k) {
 }
 function itemHud() {
   let i=0;
+  if (stats.guardPoints) {
+    hudPlate(9,46,52,17);
+    itemSprite("shield",18,54);
+    label(stats.guardPoints+"/"+Math.ceil(stats.guardTime)+"S",42,51,1,"#89eeff");
+    i++;
+  }
   for (const k in effects) if (effects[k]) {
     const x=9+(i%3)*54,y=46+Math.floor(i/3)*19;
     hudPlate(x,y,52,17);
@@ -141,7 +147,7 @@ function itemHud() {
 let inspected, itemBack;
 const gearNames={reach:"REACH",bounty:"BOUNTY"};
 function itemSummary(k) {
-  const n=itemValue(k);
+  const n=items[k]?.[2] ? limits[k] : itemValue(k);
   return ({
     reach:n+" PX", bounty:n+" COINS", medkit:n+" PERCENT OF MAX HP",
     magnet:magnetRange()+" PX RANGE", shield:n+" POINTS", armor:n+" PERCENT LESS DAMAGE",
@@ -169,11 +175,13 @@ function infoCard(k,x,y,w,h,c) {
 function gearCard(x,i,rank) {
   const k=gearKeys[i],c=items[k]?itemColor(k):gold;
   infoCard(k,x,114,130,82,c);
-  if (items[k]) itemSprite(k,x,138,2);
+  if (items[k]) {
+    itemSprite(k,x,131,2);
+    label(tiers[items[k][1]][0],x,147,1,c);
+  }
   else pickup(x,138,i-4);
   label(items[k]?.[0] || gearNames[k],x,159,1,c);
-  const n=itemValue(k);
-  label(i<4?n+[" POINTS"," SEC"," SEC"," PERCENT"][i]:itemSummary(k),x,171);
+  label(gearStat(k,rank),x,171);
   label("LV "+rank+"/3",x,183,1,"#b0d7ec");
 }
 function itemGuide() {
@@ -199,11 +207,18 @@ function itemDetail() {
     const rule=def[2]?itemValue(k)+" SEC / REFRESHES ON PICKUP":
       ({shield:"REFILLS TO CAP",double:"ADDS TO REMAINING COINS",extra:"LASTS ALL RUN"})[k] || "INSTANT";
     label(rule,288,202);
-    if (k==="magnet") label("EACH RANK ADDS 2 SEC TO MAGNET BOTH SHOES AND FEATHER",288,224,1,gold);
-    else if (k==="shield") label("EACH RANK ALSO ADDS 2 SEC TO ARMOR",288,224,1,gold);
-    else if (["speed","jump","feather","armor"].includes(k))
-      label("UPGRADE "+(k==="armor"?"SHIELD":"MAGNET")+" FOR 2 MORE SEC PER RANK",288,224,1,gold);
-    if (exclusions[3].includes(k)) label("UNAVAILABLE IN HARDCORE",288,239);
   }
-  button("BACK",288,265,148,()=>state=itemBack);
+  const i=gearKeys.indexOf(k),rank=save.upgrades[i],cost=shopPrice("upgrade",i);
+  label("LV "+rank+"/3   "+gearStat(k,rank)+(cost?" TO "+gearStat(k,rank+1):" MAX"),288,215,1,gold);
+  if (def) {
+    const note=save.reserved ? "HELD   "+items[save.reserved][0] :
+      k==="bomb"?"AUTO USE NEAR AN ORDINARY FOE":k==="medkit"?"AUTO USE WHEN HURT":"AUTO USE ON NEXT ELIGIBLE PLAY";
+    label(note+(exclusions[3].includes(k)?" / EXCLUDED IN HARDCORE":""),288,229);
+    const price=pickupPrice(k);
+    button(save.reserved?"HELD":"BUY "+price,287,270,118,()=>buyPickup(k));
+  }
+  label("WALLET "+save.wallet,288,66,1,gold);
+  label("UPGRADE",437,244,1,gold);
+  button(cost??"MAX",437,270,126,()=>purchaseRank(i,rank));
+  button("BACK",138,270,112,()=>state=itemBack);
 }

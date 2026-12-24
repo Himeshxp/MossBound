@@ -1,6 +1,17 @@
 # MossBound replayability implementation guide
 
-This file is a plan. None of these features is assumed to exist. The numbers below are suggested starting values. Keep each change small enough to test independently.
+## Implementation status
+
+All 16 tasks are implemented. The original task descriptions and prompts below are retained for reference. Use npm.cmd run test:journal for short automated checks. Long playthroughs and economy tuning remain manual.
+
+### Player checks
+
+- **Home → Bosses**. Beat a guardian in a regular run, then practice it. Check that your suspended campaign still resumes. Defeat all four distinct types to unlock Gauntlet. Confirm a loss ends the attempt and a clear saves your best time.
+- **Home → Expedition**. Choose three trails and defeat the boss. Continue once, then cash out for 150 bonus coins. On a separate run, risk the bonus and lose. Only the unclaimed bonus should be lost.
+- **Home → Mastery**. Switch heroes and compare their XP. Equip a badge at level 5 and verify it on Profile after reloading. The level 30 title is cosmetic.
+- **Home → Quests → Weekly**. Claim each reward once. Weekly progress resets on Monday at 00:00 UTC.
+- **Campaign → Rank**. Win a full campaign starting on the first map. On that difficulty, start from the beginning again and select a rank. Clear each rank to unlock the next. Normal remains available. Earlier records alone do not prove a complete campaign win.
+- **Endless**. Check two reward choices every three stages and a rotating condition beginning on stage 7.
 
 ## Pick a task by effort
 
@@ -68,7 +79,7 @@ Q1 through Q3 work without weekly quests. You can pause after any complete featu
 - Money matters. earn(n) increases score, run coins AND wallet. A quest payout changes only save.wallet. Save the claimed flag and wallet together in one persist(). During gameplay keep reward progress and consumed pickup/enemy IDs in the same save snapshot. Avoid per-frame writes. Test from a known wallet because testing builds can grant a starting balance.
 - game.js uses mode 0 Easy, 1 Medium, 2 Hard, 3 Hardcore. Endless uses stats.endless and temporarily changes mode. Use runMode() for identity. Map index, stats.slot and stats.depth are different. Preserve seeded routes, existing boss schedules, item balance, weapon prices, movement, trained stats and 40 base Hardcore damage. Do not add a shotgun.
 - Use art.js menu(), draw(), button(), panel() and label(), plus run.js backdrop(). Drawing runs every frame. Do not grant rewards, roll choices or write saves inside draw functions. Use existing button callbacks for mouse, touch, keyboard and gamepad. Handle Esc and controller Back through action(). Keep Pause free of the item guide. Keep Shop → Items intact.
-- For several new screens use one JOURNAL entry from the main menu. Fit it around existing buttons even when Continue and New Run are both visible. Add entries only as their features ship. Use uppercase text supported by the bitmap font. Check focus, paging, return navigation, reduced motion, low graphics and muted audio.
+- Open Bosses, Expedition, and Mastery directly from Home. Keep Continue available for suspended runs. Add entries only as their features ship. Use uppercase text supported by the bitmap font. Check focus, paging, return navigation, reduced motion, low graphics and muted audio.
 - Test each task with deterministic inputs. Follow sim.cjs for Node assertions and check-items.cjs for Playwright with local Phaser. Use isolated browser storage. Run npm.cmd run test:items and the relevant broader checks, node sim.cjs and node check.cjs. Run the latter separately if the first fails. Earlier runs encountered boss, vault and fullscreen assertions. Reproduce failures on unchanged code before calling them pre-existing. Do not modify unrelated systems to force a pass.
 - At handoff list the task ID, changed files, save fields, tests actually run, remaining issues and next ID. Do not mark a task complete based only on reading the code.
 
@@ -125,13 +136,13 @@ Use run.js roster and heroes. IDs are sparse, so key save.mastery by hero ID. Ea
 
 Requires M1.
 
-Add JOURNAL → MASTERY with hero paging, level, XP bar and milestones. Start with cosmetic profile badges at levels 5, 10, 15, 20 and 25 and a hero-specific title at 30. Derive unlocks from XP and allow equipping earned rewards. Preserve skins, outfits and training. Verify locked rewards cannot be equipped and no hero stats change. More elaborate skins or trails can be a later art task.
+Add HOME → MASTERY with hero paging, level, XP bar and milestones. Start with cosmetic profile badges at levels 5, 10, 15, 20 and 25 and a hero-specific title at 30. Derive unlocks from XP and allow equipping earned rewards. Preserve skins, outfits and training. Verify locked rewards cannot be equipped and no hero stats change. More elaborate skins or trails can be a later art task.
 
 ### Q3 — Playable quest screen
 
 Requires Q2.
 
-Add JOURNAL → QUESTS, with DAILY and GENERAL tabs. Show three rows per page with objective, current/target, coin reward and an explicit CLAIM button only when ready. Show CLAIMED after payment. Keep the wallet visible and show time to daily reset. Clamp page and focus when a claim removes a button. Back returns to Journal then Menu. Opening a row never pays it.
+Add HOME → QUESTS, with DAILY and GENERAL tabs. Show three rows per page with objective, current/target, coin reward and an explicit CLAIM button only when ready. Show CLAIMED after payment. Keep the wallet visible and show time to daily reset. Clamp page and focus when a claim removes a button. Back returns to Home. Opening a row never pays it.
 
 Use Playwright to complete an objective, claim twice rapidly, reload and verify exactly one payment. Check the last page, keyboard selection, touch, controller Back and the menu with a suspended run. Capture a screenshot. This is the first playable release.
 
@@ -199,7 +210,7 @@ Requires B2's campaign isolation. Add a distinct expedition activity. Start with
 
 Requires B1.
 
-Add JOURNAL → BOSSES with practice and discovered opponents. Use adventure.js debugMenu() launch positioning as a reference only. Build a production entry path that explicitly selects the guardian and matching arena, independent of testing. Preserve existing attack patterns. Use a fixed Medium ruleset, equipped hero and weapon, full trained HP and shield, fresh item state and no revives. Start directly in the arena.
+Add HOME → BOSSES with practice and discovered opponents. Use adventure.js debugMenu() launch positioning as a reference only. Build a production entry path that explicitly selects the guardian and matching arena, independent of testing. Preserve existing attack patterns. Use a fixed Medium ruleset, equipped hero and weapon, full trained HP and shield, fresh item state and no revives. Start directly in the arena.
 
 Before calling start(), isolate this activity from campaign state. Inspect every write to save.run, save.mode, save.level, save.open, records and scores in start(), saveRun(), beginDefeat(), completeStage() and finish(). Never overwrite a suspended campaign, even during autosave or reload. Route pause, restart, victory, death and quit to the correct activity. End after the victory animation without requiring a map exit. Practice grants no campaign rewards or quest credit. Track best clear time per boss separately. Test victory, defeat, restart, quit and reload with a prior campaign snapshot.
 

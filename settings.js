@@ -147,6 +147,7 @@ function keyboardPage() {
   button("BACK",382,276,140,() => {captureKey=null;state="settings";});
 }
 
+const gameSizes=mobileScreen ? [60,70,80,85,90,95,100] : [60,70,80,90,100];
 function settingsPage() {
   backdrop("SETTINGS");
   const tabs = ["GENERAL","CONTROLS","GRAPHICS","AUDIO","ACCESS"];
@@ -167,7 +168,7 @@ function settingsPage() {
     } else line("THIS BROWSER USES WINDOWED PLAY",114);
     toggle("autoFire","AUTO FIRE",186);
     line("MANUAL ATTACKS ARE ALWAYS AVAILABLE",211);
-    if (testing) option("DEBUG",252,openDebug);
+    if (testing && !activity) option("DEBUG",252,openDebug);
   } else if (settingsTab === 1) {
     option("KEYBOARD",98,()=>{state="keyboard";messageUntil=0;});
     option("TOUCH LAYOUT",139,openLayout);
@@ -179,8 +180,15 @@ function settingsPage() {
     line("GRAPHICS QUALITY",87,gold);
     ["LOW","MEDIUM","HIGH"].forEach((s,i)=>button(s,280+i*90,121,90,()=>setPref("quality",i),save.quality===i));
     line(["STATIC SKY   MINIMAL EFFECTS","FEWER PARTICLES AND WATER EFFECTS","FULL SCENERY AND EFFECTS"][save.quality],153);
-    toggle("showFPS","SHOW FPS",205);
-    line("MEASURES FRAMES DURING PLAY",237);
+    line("GAME SIZE",175,gold);
+    for (const dir of [-1,1]) pageArrow(370+dir*109,205,dir,()=>{
+      const i=gameSizes.indexOf(save.gameSize);
+      setPref("gameSize",gameSizes[(i+dir+gameSizes.length)%gameSizes.length]);
+    });
+    const canvas=document.querySelector("#playfield canvas");
+    label(canvas.clientWidth+"X"+canvas.clientHeight,370,196,2);
+    line(save.gameSize===100?"FIT SCREEN":save.gameSize+" PERCENT OF SCREEN",218);
+    toggle("showFPS","SHOW FPS",254);
   } else if (settingsTab === 3) {
     for (const [key,name,y] of [["volume","SOUND EFFECTS",126],["music","MUSIC",193]]) {
       line(name+"   "+save[key]+" / 10",y-32,gold);

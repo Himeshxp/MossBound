@@ -6,8 +6,7 @@ function openChest() {
   if (!nearby()) return;
   chest = true;
   leaveVault();
-  const reward = m.treasure ?? 20;
-  earn(reward);
+  const reward = earn(m.treasure ?? 20);
   notifyPlayer("TREASURE   " + reward + " COINS");
   burst(p.x, p.y - 14, gold, 30);
   fx("treasure");
@@ -24,11 +23,25 @@ function interact() {
   }
 }
 const guardians = [
-  {name:"WARDEN", hp:190, metal:"#754163", edge:"#b57582", light:"#ff633b"},
-  {name:"FROST JAW", hp:300, metal:"#276aa6", edge:"#7beaff", light:"#6effff"},
-  {name:"VOID MOTH", hp:400, metal:"#6035aa", edge:"#e183ff", light:"#ff65cf"},
-  {name:"ASH KING", hp:480, metal:"#9e3027", edge:"#ff8e39", light:"#ffdd58"},
+  {key:"warden", name:"WARDEN", hp:190, metal:"#754163", edge:"#b57582", light:"#ff633b"},
+  {key:"frostJaw", name:"FROST JAW", hp:300, metal:"#276aa6", edge:"#7beaff", light:"#6effff"},
+  {key:"voidMoth", name:"VOID MOTH", hp:400, metal:"#6035aa", edge:"#e183ff", light:"#ff65cf"},
+  {key:"ashKing", name:"ASH KING", hp:480, metal:"#9e3027", edge:"#ff8e39", light:"#ffdd58"},
 ];
+function guardianHistory(profile) {
+  const old = profile.guardianHistory;
+  const keys = Array.isArray(old?.defeated) ? old.defeated : [];
+  return {
+    defeated: guardians.map(g => g.key).filter(key => keys.includes(key)),
+    // Older profiles can practice Warden without receiving credit for a kill.
+    legacyPractice: old == null ? Object.keys(profile).length > 0 : old.legacyPractice === true,
+  };
+}
+function canPracticeGuardian(type) {
+  const key = guardians[type]?.key;
+  const history = save.guardianHistory;
+  return history.defeated.includes(key) || (history.legacyPractice && key === "warden");
+}
 function makeBoss() {
   const slot = stats.slot ?? level;
   const round = stats.endless ? stats.depth/3-1 : slot===2 ? 0 : slot===5 ? 1 : slot===8 ? 2 : 3;
@@ -277,7 +290,7 @@ function victoryBanner() {
   panel(149,y,278,62,ink);
   rect(155,y+2,266,2,gold);
   label(boss.name+" DEFEATED",288,y+12,2,gold);
-  if (age>0.62) label("100 COINS   GATE OPEN",288,y+40,1,cream);
+  if (age>0.62) label(isPractice()?"TIME   "+timeLabel(stats.seconds):activity?"100 COINS":coinRates[runMode()]+" COINS   GATE OPEN",288,y+40,1,cream);
   if (!lite) for (let i=0;i<32;i++)
     star((i*79)%W,55+(age*97+i*37)%230,i%2?gold:cream,0.7);
 }
@@ -331,7 +344,7 @@ function worldMap() {
     const i = slot + mapPage * 3;
     if (i >= maps.length) return;
     const open = i <= save.open;
-    if (open && save.stageNames[i]) label(save.stageNames[i], x, 250, 1, gold);
+    if (open && save.stageNames[i]) label(save.player, x, 250, 1, gold);
     for (let j = 0; j < 4; j++)
       panel(
         x - 67 + j * 3,
@@ -439,18 +452,20 @@ function overlay() {
   const choice = (name, y, run, bright = false) => button(name, 288, y, 214, run, bright);
   if (state === "pause") {
     choice("RESUME", 102, () => (state = "play"), true);
-    choice("RESTART", 146, () => start(stats.origin));
+    choice("RESTART", 146, restartCurrent);
     choice("SETTINGS", 190, () => {
       back = "pause";
       state = "settings";
     });
-    choice(mode < 2 ? "SAVE & MENU" : "END RUN", 234, () => {
+    choice(activity ? "QUIT" : mode < 2 ? "SAVE & MENU" : "END RUN", 234, () => {
+      if (activity) return leaveActivity();
       if (mode < 2) {
         saveRun();
         state = "menu";
       } else finish(false);
     });
-    if (save.tips) label(touchUI ? "USE OPENS CHESTS    TAP RESUME" :
+    if (activity) label("NO REVIVES   QUIT OR RESTART LOSES UNBANKED BONUS",288,273);
+    else if (save.tips) label(touchUI ? "USE OPENS CHESTS    TAP RESUME" :
       inputType === "pad" ? "Y  OPEN CHEST    START  RESUME" :
       controlHint("use")+"  OPEN CHEST    "+controlHint("fullscreen")+"  FULLSCREEN",288,273);
   }

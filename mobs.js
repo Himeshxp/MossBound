@@ -151,7 +151,8 @@ function moveMob(e, d) {
     kind = e.fly || 0;
   const close = !effects.cloak && dist < 195 && Math.abs(e.b - p.y) < 65;
   const rate = 1 + mode * 0.09 + Math.min(0.25, level * 0.025);
-  const patrol = (e.r - 10) * Math.sin(e.age * 1.26 * rate + e.id);
+  const patrolSpeed = !e.elite && (m.condition?.coins === false || stats.prestige>=3) ? 1.1 : !e.elite && stats.prestige>=1 ? 1.05 : 1;
+  const patrol = (e.r - 10) * Math.sin(e.age * 1.26 * rate * patrolSpeed + e.id);
   e.face = dx >= 0 ? 1 : -1;
   e.warn = false;
   e.y = e.b;
@@ -164,8 +165,9 @@ function moveMob(e, d) {
     }
   }
   let goal = e.a + patrol;
-  let pace = e.elite ? 41 : 58;
-  if (close && mode && !kind && !above && dist < 70+mode*24) goal = p.x;
+  const chasing = close && mode && !kind && !above && dist < 70+mode*24;
+  let pace = e.elite ? 41 : 58 * (chasing || kind === 3 ? 1 : patrolSpeed);
+  if (chasing) goal = p.x;
   if (e.evade > 0) {
     e.evade -= d;
     goal = e.away > 0 ? e.hi : e.lo;
@@ -227,14 +229,20 @@ function damageEnemy(e, damage, fromAbove = false) {
   burst(e.x, e.y - (crown ? 32 : 16), crown ? gold : "#ffe8ad", e.hp ? 7 : 16);
   if (!e.hp) {
     recordKill();
+    trackQuest({type:crown ? "boss" : "kill"});
     if (crown) {
       shots = [];
       e.victory = 1.85;
       e.active = false;
       p.safe = 2;
-      earn(100);
+      const paid=earn(100);
+      const key = guardians[e.type]?.key;
+      if (!stats.debug && !isPractice() && key && !save.guardianHistory.defeated.includes(key)) {
+        save.guardianHistory.defeated.push(key);
+        saveRun();
+      }
       fx("win");
-      notifyPlayer(e.name+" FALLS   100 COINS");
+      notifyPlayer(e.name+" FALLS"+(isPractice()?"":"   "+paid+" COINS"));
     } else {
       e.dead = true;
       earn((e.elite ? 9 : 3) + save.upgrades[5]);

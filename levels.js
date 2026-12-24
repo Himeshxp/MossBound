@@ -56,6 +56,19 @@ const journeys=[
 // A saved pickup or wound refers to the exact section ordering when collected.
 const legacyPaths = ["ACDBHG","BHEDFC","FEADJB","GDBHCI","CIFDAG","JFBIDE","EJDIGH","IGCFDJ","HJDEIF","JFIDGE"];
 // Separate streams keep a route stable when another feature draws random numbers.
+// Pick the first effect on an independent stream, then alternate so each
+// six-stage interval brings a change. No extra save fields or route rolls.
+function endlessCondition(run) {
+  if (!run.endless || run.depth <= 6) return null;
+  const block = Math.floor((run.depth - 7) / 6);
+  const first = runRandom(run.seed ?? 0, 41001)() < 0.5 ? 0 : 1;
+  const coins = (first + block) % 2 === 0;
+  return {
+    coins,
+    label: coins ? "2X COINS" : "PATROLS 1.1X",
+    left: 6 - (run.depth - 7) % 6,
+  };
+}
 function runRandom(seed, stream) {
   let value = (seed ^ Math.imul(stream + 1, 0x9e3779b1)) >>> 0;
   return () => {
@@ -140,7 +153,7 @@ const sidePaths = [
   [[[5,10],[9,10]], [[55,6],[58,6]], [[96,10],[101,10]]]
 ];
 
-function runStage(index, run, difficulty) {
+function runStage(index, run, difficulty, den=false) {
   const stageSeed = run.seed ^ Math.imul(run.endless ? run.depth : index+1, 0x45d9f3b);
   const random = runRandom(stageSeed, 0);
   const intensity = run.endless ? Math.min(3, 1 + Math.floor(run.depth / 6)) : difficulty;
@@ -163,7 +176,7 @@ function runStage(index, run, difficulty) {
     stage.chest = [x + shifts[Math.floor(random()*shifts.length)], y];
   }
   stage.spikes = stageSpikes(stage, difficulty, intensity >= 2 || run.endless ? runRandom(stageSeed,1) : null);
-  if (intensity) remixMobs(stage, intensity, runRandom(stageSeed,2));
+  if (intensity) remixMobs(stage, den ? 3 : intensity, runRandom(stageSeed,2));
   return stage;
 }
 
@@ -268,4 +281,52 @@ function touchesHazard({kind, x, y, count}, player) {
     return Math.hypot(Math.max(0, dx - 5), Math.max(0, -feet, feet - 20)) < 8;
   }
   return dx < count * 9 + 3 && feet > (kind === "thorn" ? -5 : -8);
+}
+
+// Validate after reward scattering. Keep each loot index stable for checkpoint saves.
+// Coin half-size includes its outline (6 x 7) and two pixels of vertical bob.
+function coinSite(x,y) {
+  if (x<7 || x>m.end*T-7 || y<24 || y>H-9) return false;
+  let floor=Infinity;
+  for (const b of blocks) {
+    const dx=b.lift?b.dx:0, dy=b.lift?b.dy:0;
+    if (x+6<=b.a+Math.min(0,dx) || x-6>=b.a+b.w+Math.max(0,dx)) continue;
+    const top=b.b+Math.min(0,dy), bottom=b.b+b.h+Math.max(0,dy);
+    if (y+9>top && y-10<bottom) return false;
+    if (!b.lift && b.y>y && x>=b.x+6 && x<=b.x+b.w-6) floor=Math.min(floor,b.y);
+  }
+  // A standing player or a single normal jump from the surface below must reach it.
+  if (floor-y>70 || floor-y<11) return false;
+  for (const [a,b,n] of m.spikes) {
+    if (x+6>a*T && x-6<(a+n)*T && y-10<b*T && floor>b*T-32) return false;
+  }
+  return !m.chest || Math.abs(x-m.chest[0]*T)>18 || Math.abs(y-m.chest[1]*T)>46;
+}
+function placeCoins() {
+  const occupied=loot.filter(o=>o.type && !o.dead);
+  const available=(x,y)=>!occupied.some(o=>Math.abs(o.x-x)<14 && Math.abs(o.y-y)<18);
+  let sites;
+  for (const o of loot) {
+    if (o.type) continue;
+    if (!coinSite(o.x,o.y) || !available(o.x,o.y)) {
+      if (!sites) {
+        sites=[];
+        for (const b of blocks) if (!b.lift)
+          for (let x=b.x+T/2;x<b.x+b.w;x+=T)
+            for (let y=b.y-T;y>=b.y-3*T;y-=T)
+              if (coinSite(x,y)) sites.push({x,y});
+      }
+      let best, distance=Infinity;
+      for (const site of sites) {
+        const d=(site.x-o.x)**2+(site.y-o.y)**2;
+        if (d<distance && available(site.x,site.y)) {
+          best=site;
+          distance=d;
+        }
+      }
+      if (!best) { o.dead=true; continue; }
+      Object.assign(o,best);
+    }
+    occupied.push(o);
+  }
 }

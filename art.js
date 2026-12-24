@@ -152,6 +152,7 @@ function pageArrow(x, y, dir, run) {
     x - (dir > 0 ? 6 : 8), y - 9, { x: hot ? cream : "#ff8838" }, 2, dir < 0);
 }
 
+let recentPurchase;
 function button(name, x, y, w, run, bright = false, icon = false) {
   // The hit area never moves when the face lifts or presses down.
   const baseY = y;
@@ -160,9 +161,14 @@ function button(name, x, y, w, run, bright = false, icon = false) {
   const hovered = !keyboardFocus && hit(pointer);
   const hot = selected || hovered;
   const price = typeof name === "number";
+  const screen=state;
   const activate = () => {
+    if (state!==screen) return;
+    if (price && recentPurchase && recentPurchase.screen===state && recentPurchase.x===x &&
+        recentPurchase.y===baseY && t-recentPurchase.at<0.32) return;
     const before = save.wallet;
     run();
+    if (price && save.wallet<before) recentPurchase={screen,x,y:baseY,at:t};
     if (price && save.wallet < before) purchaseFlash = { x, y: baseY, start: t, screen: state };
   };
   buttons.push({ hit, run: activate, option: true });
@@ -212,6 +218,65 @@ function button(name, x, y, w, run, bright = false, icon = false) {
     for (let i = 0; i < 6; i++)
       rect(x - name.length * 6 - 10 + i * 2, y - 9 + i * 1.4, 2, 16 - i * 2.8, c);
 }
+// Hand-drawn, 14-pixel emblems for the home screen.
+const homeEmblems = {
+  shop: ["...gggggggg...","..goooooooog..","..wwrrwwrrww..",".wwwrrwwrrwww.",".wwrrrwwrrrww.","wwwwrrwwrrwwww","sssrddssddrsss",".os..oooo..so.",".ogwwowwo..go.",".ogssosso..go.",".oooooooggggo.",".gggggggooooo.","..o........o.."],
+  quests: [".........gg...","..wwwwwwwwog..",".wswwwwwwwoog.",".ssssssssssgg.","..gwwwwwwws...","..gwwbbbwws...","..gwwwwwwws.v.","..gwbbbbwsvv..","..gwwwwwsvv...",".ggwwwwsvv....","goggggovs.....","gggggggooo....",".ooooooo......"],
+  map: ["..........rr..","...gg.ww.rrrr.",".wwwggwwwrwwr.","gwwwggwwwrrrr.","gwwbggwwwwrrg.","gwbbgvvvwwrwg.","gvvwgwwbbwwwg.","gwvvvwwwbbvvg.","gwwwgwwggvvwg.","gwwwgwwwgwwwg.","gwwgggwwgwwgg.","ggg..gggggg...", ".......gg....."],
+  mastery: ["...gggggggg...",".ggwggggggoo..","gg.gwgggggo.gg","go.gwgggggo.og","go.ggggggoo.og",".gg.oggggo.gg.","...g.oggo.g...","......go......",".....gggo.....","....ggggoo....","...bbbbbbbb...","..ubbggggbbu..","..uuuuuuuuuu.."],
+  arcade: ["..ww......ww..","..ssww..wwss..","....sswwss....","......ss......","..bbbbbbbbbb..",".bssbbbbbbssb.","bsswwwbbbbbsbb","bsbwkwbbbbrbbb","bsbwwwbbgrrbbb","bsbbbbbbbbbbbb","bbbuuuuuuuubbb","bbu........ubb"],
+  expedition: ["......ww......",".....wssw.....","....wwsssw....","...wwswsww..w.","..wwsbbbbswwsw","..sbbvvbbbsbss",".sbbvvvbbvvvbb","sbvvvggvvvsvvb","vvvvgoggvvvvvv","vvvvgooggvvvvv","vvgggooooggvvv","..oooooooogg.."],
+  bosses: ["w............w","ww..........ww","gsw..rrrr..wsg","gwwrrrrrrrrwwg",".ggrrrrrrrrgg.","..rddrrrrddr..",".rdkkkrrkkkdr.",".rdggdrrdggdr.",".rrrddrrddrrr.","..rdkkkkkkdr..","..ddwkkkkwdd..","...dwddddwd...",".....dddd....."],
+  settings: [".....wwww.....","..ww.wssw.ww..",".wsswwsswwssw.",".wssssssssssw.","..wssbbbbssw..","wwssbkuuubssww","wsssbkuuubsssw","wsssbkuuubsssw","ssbsbbuuubssbs","..bssbbbbssb..",".ssbssssssbss.",".bbssssssssbb.","..bb.bssb.bb..",".....bbbb....."]
+};
+const homePalette={w:"#fff7da",s:"#a6e2f3",b:"#46769f",u:"#244267",k:ink,
+  r:"#ff6c54",d:"#b33850",g:"#ffcf49",o:"#af592c",v:"#58cb80"};
+function homeIcon(id,x,y) {
+  // Snap shared pixel edges so compact icons stay sharp.
+  const rows=homeEmblems[id], step=12/7;
+  for (const pad of [1,0]) rows.forEach((row,j)=>{
+    const top=R((j-rows.length/2)*step),bottom=R((j+1-rows.length/2)*step);
+    for(let i=0;i<row.length;i++) {
+      if(row[i]===".") continue;
+      const left=R(i*step),right=R((i+1)*step);
+      rect(x-12+left-pad,y+top-pad,right-left+2*pad,bottom-top+2*pad,pad?ink:homePalette[row[i]]);
+    }
+  });
+}
+function homeButton(id,name,x,y,run,colors,side=false,ready=false) {
+  const w=side?(mobileScreen?62:54):(mobileScreen?202:190);
+  const h=side?(mobileScreen?50:46):(mobileScreen?38:34);
+  const hit=q=>Math.abs(x-q.x)<w/2 && Math.abs(y-q.y)<h/2+2;
+  const hot=keyboardFocus?focusIndex===buttons.length:hit(pointer);
+  buttons.push({hit,option:true,run:()=>{if(state==="menu") run();}});
+  const left=x-w/2,top=y-h/2;
+  const [face,edge,light]=colors;
+  const lift=hot?(pointer.isDown?2:-2):0;
+  panel(left,top+4,w,h,ink,6);
+  panel(left+2,top+3,w-4,h-1,edge,5);
+  const dy=top+lift;
+  panel(left,dy,w,h,hot?cream:ink,6);
+  panel(left+2,dy+2,w-4,h-4,face,5);
+  rect(left+6,dy+3,w-12,2,light);
+  rect(left+6,dy+h-5,w-12,3,edge);
+  if (hot) panel(left+3,dy+3,w-6,h-6,"#ffffff14");
+  if (side) {
+    homeIcon(id,x,y-5+lift);
+    label(name,x,y+10+lift,1,cream);
+    if(ready) {
+      disc(left+w-5,dy+5,8,ink);
+      disc(left+w-5,dy+5,6,gold);
+      label("!",left+w-5,dy+1,1,ink);
+    }
+    return;
+  }
+  const text=id==="arcade"?ink:cream;
+  panel(left+4,dy+(h-26)/2,31,26,"#14263b44");
+  homeIcon(id,left+20,y+lift);
+  label(name,x+10,y-6+lift,2,edge);
+  label(name,x+10,y-8+lift,2,text);
+  for(let j=-4;j<=4;j++) rect(left+w-13-Math.abs(j),y+j+lift,3,1,text);
+}
 function menu() {
   sky(0, false);
   for (let i = 0; i < 4; i++) {
@@ -257,7 +322,7 @@ function menu() {
   for (let i = 0; i < 9; i++) pine(i * 14 - 26, 343, 154 - i * 11, "#10374a", "#195154");
   for (let i = 0; i < 65; i++)
     disc(i * 10, 333 + Math.sin(i * 0.18 - 2) * 9, 15 + R(noise(i) * 12), "#102a3c");
-  let x = 181;
+  const x = 223;
   for (let [dy, pad, c] of [
     [6, 4, ink],
     [2, 4, ink],
@@ -265,38 +330,38 @@ function menu() {
     [3, 1, "#d56a33"],
     [0, 1, (j) => (j < 4 ? cream : j === 4 ? "#ffe594" : "#ffce48")],
   ])
-    label("MOSSBOUND", x, 77 + dy, 5, c, pad);
+    label("MOSSBOUND", W / 2, 26 + dy, 4, c, pad);
   sprite(
     ["......ggg", "ggg..ggg", ".ggggg...", "....g....", "....g...."],
-    x - 12,
-    61,
+    W / 2 - 12,
+    11,
     { g: "#205342" },
     3,
   );
-  const resume = save.run;
-  button(
-    resume ? "CONTINUE" : "PLAY",
-    x,
-    158,
-    208,
-    () => (resume ? start(resume.level, true) : choose(0)),
-    true,
-    true,
-  );
-  button("SHOP", x - 54, 200, 100, () => (state = "shop"));
-  button("MAP", x + 54, 200, 100, () => {
-    mapPage = Math.floor(save.open / 3);
-    state = "levels";
-  });
-  button("SETTINGS", x, 242, 208, () => {
-    back = "menu";
-    state = "settings";
-  });
-  if (resume) button("NEW RUN", x, 284, 208, () => choose(0));
+  const resume=save.run;
+  if (resume) button("CONTINUE",439,90,134,()=>start(resume.level,true),true,true);
+  homeButton("arcade","ARCADE MODE",x,122,()=>choose(0),["#ffd04c","#cc7522","#fff9b9"]);
+  homeButton("expedition","EXPEDITION",x,172,()=>state="expedition",["#147d77","#0c4556","#51dfbb"]);
+  homeButton("bosses","BOSSES",x,222,()=>state="bosses",["#b04355","#702a47","#ff9480"]);
+  homeButton("settings","SETTINGS",x,272,()=>{
+    back="menu";
+    state="settings";
+  },["#365d7d","#203b5b","#7fbad5"]);
+  const slate=["#244560","#142d49","#5589a4"];
+  homeButton("shop","SHOP",44,80,()=>state="shop",slate,true);
+  homeButton("map","MAP",44,141,()=>{
+    mapPage=Math.floor(save.open/3);
+    state="levels";
+  },slate,true);
+  homeButton("quests","QUESTS",44,202,openQuests,slate,true,questCatalog.some(questReady));
+  homeButton("mastery","MASTERY",44,263,()=>{
+    masteryPage=roster.indexOf(save.hero);
+    state="mastery";
+  },slate,true);
   wallet();
   panel(407, 226, 60, 18, ink);
   label(heroes[save.hero][0], 437, 232, 1, gold);
-  button(save.player, 437, 264, 178, () => (state = "profile"));
+  button(save.player, 437, 264, Math.max(148, save.player.length*12+20), () => (state = "profile"));
   panel(392, 284, 90, 17, ink);
   label("PROFILE", 437, 289);
   for (let i = 0; i < (save.reduceMotion ? 0 : save.quality*18); i++)
@@ -463,7 +528,8 @@ function world() {
   ctx.save();
   ctx.translate(-scroll, 0);
   for (let b of blocks) {
-    if (b.x > scroll + W || b.x + b.w < scroll) continue;
+    // Cached terrain includes 40px of foliage beyond either edge.
+    if (b.x-40 > scroll + W || b.x + b.w+40 < scroll) continue;
     if (b.lift) drawLift(b);
     else {
       // Bake static platforms with their foliage once as they enter view.
@@ -503,7 +569,7 @@ function world() {
   if (!outside) {
     let a = m.flag * T,
       b = floorAt(m.flag) * T;
-    if (mode < 2) {
+    if (mode < 2 && !activity) {
       rect(a, b - 51, 4, 51, ink);
       rect(a + 4, b - 48, 23, 15, checkpoint ? gold : "#ed4050");
       star(a + 14, b - 41, cream);
@@ -616,12 +682,12 @@ function drawStatus() {
   pickup(164, 33, 1);
   label(shards + "/3", 187, 30);
   hudPlate(216, 8, 144, 35);
-  label(stageNumber() + "  " + m.name.toUpperCase(), 288, 14);
+  label(activity ? activityHeading() : stageNumber() + "  " + m.name.toUpperCase(), 288, 14);
   const start = 226,
     width = 124;
   rect(start, 32, width, 4, "#45647d");
   rect(start, 32, width * Math.min(1, p.x / (m.end * T)), 4, "#68ebbf");
-  if (!outside && mode < 2) {
+  if (!outside && mode < 2 && !activity) {
     const x = start + (width * m.flag) / m.end;
     rect(x, 24, 2, 13, cream);
     rect(x + 2, 24, 6, 5, checkpoint ? gold : "#ff626e");
@@ -629,16 +695,26 @@ function drawStatus() {
   rect(start + width - 2, 30, 2, 8, cream);
   hudPlate(370, 8, 126, 35);
   label(clockText(), 401, 15);
-  label(modes[runMode()], 462, 15, 1, "#9fe5f5");
-  label(points() + " PTS", 433, 29, 1, gold);
+  label(activity ? "MEDIUM" : modes[runMode()], 462, 15, 1, "#9fe5f5");
+  label(activity ? activityStatus() : points() + " PTS", 433, 29, 1, gold);
   if (canAirJump() && p.air) star(139, 40, "#8fffff");
   itemHud();
+  const condition = (outside?.m ?? m).condition;
+  if (condition) {
+    const x = boss?.active ? 481 : 288, y = boss?.active ? 74 : 46;
+    hudPlate(x-82,y,164,17);
+    const title = condition.coins && effects.double ? "3X COINS" : condition.label;
+    label(title+"   "+condition.left+" LEFT",x,y+5,1,condition.coins ? gold : "#ffa48a");
+  }
   ctx.restore();
 }
 function draw(q) {
   pointer = q;
   if (state === "layout") return editLayout();
-  if (state === "guide") itemGuide();
+  if (Object.hasOwn(journalScreens,state)) journalScreens[state]();
+  else if (state === "quests") questScreen();
+  else if (state === "recovery") recoveryScreen();
+  else if (state === "guide") itemGuide();
   else if (state === "itemDetail") itemDetail();
   else if (state === "settings") settingsPage();
   else if (state === "keyboard") keyboardPage();
@@ -668,11 +744,13 @@ function draw(q) {
     rect(0, 0, w, H, ink);
     rect(W - w, 0, w, H, ink);
   }
+  const radius=mobileScreen?19:14;
   function icon(x, fn) {
-    buttons.push({ hit: (q) => Math.abs(q.x - x) < 14 && Math.abs(q.y - 23) < 14, run: fn });
+    buttons.push({ hit: (q) => Math.abs(q.x - x) < radius && Math.abs(q.y - 23) < radius, run: fn });
     const hot = buttons.at(-1).hit(pointer);
-    panel(x - 13, 10, 26, 26, hot ? "#32869a" : "#173450eb");
-    rect(x - 9, 11, 18, 1, hot ? cream : "#7ea6b8");
+    const r=mobileScreen?16:13;
+    panel(x-r, 23-r, 2*r, 2*r, hot ? "#32869a" : "#173450eb");
+    rect(x - 9, 24-r, 18, 1, hot ? cream : "#7ea6b8");
   }
   icon(551, mute);
   sprite(
@@ -685,8 +763,9 @@ function draw(q) {
   if (save.mute) for (let i = 0; i < 8; i++) rect(543 + i * 2, 29 - i * 2, 3, 2, "#ff5656");
   if (state === "play") {
     if (touchUI) drawPads();
-    icon(519, () => (state = "pause"));
-    rect(514, 17, 4, 12, cream);
-    rect(521, 17, 4, 12, cream);
+    const pauseX=mobileScreen?513:519;
+    icon(pauseX, () => (state = "pause"));
+    rect(pauseX-5, 17, 4, 12, cream);
+    rect(pauseX+2, 17, 4, 12, cream);
   }
 }

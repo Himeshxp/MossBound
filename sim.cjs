@@ -8,7 +8,9 @@ const source = [
   "mobs.js",
   "adventure.js",
   "run.js",
+  "quests.js",
   "items.js",
+  "journal.js",
   "game.js",
 ]
   .map((name) => fs.readFileSync(name, "utf8"))
@@ -19,7 +21,7 @@ const test = new Function(
   "localStorage",
   "fx",
   "assert",
-  source + "\n(" + (process.argv.includes("--items") ? testItems : simulate).toString() + ")()",
+  source + "\n" + inspectCatalog.toString() + "\n(" + (process.argv.includes("--journal") ? testJournal : process.argv.includes("--discovery") ? testDiscovery : process.argv.includes("--catalog") ? inspectCatalog : process.argv.includes("--items") ? testItems : simulate).toString() + ")()",
 );
 test(
   { Math: { Clamp: (x, a, b) => Math.max(a, Math.min(x, b)) } },
@@ -27,6 +29,29 @@ test(
   () => {},
   require("node:assert/strict"),
 );
+
+function testDiscovery() {
+  assert(!canPracticeGuardian(0));
+  save.guardianHistory = guardianHistory({player:"PINE",open:12});
+  assert(canPracticeGuardian(0) && !canPracticeGuardian(1));
+  assert.deepEqual(save.guardianHistory.defeated,[]);
+  save.mode=2;
+  start(2);
+  stats.seed=42;
+  for (const slot of [2,5,8,12,2]) {
+    stats.slot=slot;
+    boss=makeBoss();
+    const key=guardians[boss.type].key;
+    const before=[...save.guardianHistory.defeated];
+    damageEnemy(boss,1,true);
+    assert.deepEqual(save.guardianHistory.defeated,before);
+    damageEnemy(boss,boss.hp,true);
+    const restored=guardianHistory(JSON.parse(localStorage.mossbound));
+    assert.deepEqual(new Set(restored.defeated),new Set([...before,key]));
+  }
+  assert.equal(save.guardianHistory.defeated.length,4);
+  console.log("Guardian discovery checks passed");
+}
 
 function simulate() {
   keys = {
@@ -161,7 +186,7 @@ function simulate() {
       if (difficulty === 1) {
         assert.equal(p.x, m.flag * T);
         hurt(true);
-        assert.deepEqual([p.hp, p.shield], [40, 0]);
+        assert.deepEqual([p.hp, p.shield], [30, 10]);
         hurt(true);
 
         assert.equal(p.x, m.flag * T);
@@ -206,7 +231,7 @@ function simulate() {
   assert.equal(save.scores.length, records);
   start(0);
   assert.equal(revivePrice(), 100);
-  save.wallet = 350;
+  save.wallet = 1368;
   buy("hero", 3);
   buy("hero", 3);
   buy("skin", 1);
@@ -215,7 +240,7 @@ function simulate() {
   assert.equal(save.wallet, 0);
   buy("hero", 4);
   assert.equal(save.hero, 3);
-  save.wallet = 500;
+  save.wallet = 750;
   train(2);
   train(2);
   train(2);
@@ -407,12 +432,17 @@ function simulate() {
     assert.equal(state,"between");
     if(n%2===0) start(save.run.level,true);
     else progress(2);
+    if (n%3===0) {
+      assert.equal(state,"recovery");
+      chooseRecovery(recoveryOptions(save.run).find(o=>o.gain)?.key ?? "continue");
+    }
+    assert.equal(state,"play");
   }
   assert.equal(seen.size,4);
   finish(false);
   assert.equal(save.scores[0].mode,"ENDLESS");
   assert.equal(save.scores[0].stage,28);
-  save.wallet = 200000;
+  save.wallet = 300000;
   save.owned = ["hero0", "skin0"];
   save.training = {};
   save.upgrades.fill(0);
@@ -421,9 +451,9 @@ function simulate() {
     statNames.forEach((_, i) => trainingPrices.forEach(() => train(i)));
   }
   skins.forEach((_, i) => buy("skin", i));
-  save.upgrades.forEach((_, i) => gearPrices.forEach(() => buy("upgrade", i)));
+  save.upgrades.forEach((_, i) => gearSteps.forEach(() => buy("upgrade", i)));
   weapons.forEach((_, i) => equipWeapon(i));
-  assert.equal(200000 - save.wallet, 34100);
+  assert.equal(300000 - save.wallet, 50352);
   weapons.forEach((w, i) => {
     for(let j=0;j<4;j++){
       const before = weaponValues(i);
@@ -436,7 +466,7 @@ function simulate() {
     }
     assert.equal(fireDelay(i), w.delay / 1.75);
   });
-  assert.equal(200000 - save.wallet, 134100);
+  assert.equal(300000 - save.wallet, 65712);
   save.autoFire = true;
   save.weapon = 2;
   save.mode = 0;
@@ -488,10 +518,10 @@ function testItems() {
   hurt(false,true);
   assert.deepEqual([effects.shield,effects.jump,effects.double,p.hp],[11,3,30,35]);
   hurt(true);
-  assert.deepEqual([effects.shield,p.shield,build.hp],[11,16,60]);
+  assert.deepEqual([effects.shield,p.shield,build.hp],[11,30,60]);
   start(0,true);
   assert.deepEqual(loot.map(o=>o.key),initial);
-  assert.deepEqual([effects.shield,effects.double,build.hp,p.hp],[11,30,60,35]);
+  assert.deepEqual([effects.shield,effects.double,build.hp,p.hp],[11,30,60,15]);
   completeStage();
   start(1,false,true);
   assert.equal(build.hp,60);
@@ -567,7 +597,8 @@ function testItems() {
     for (const i of maps.keys()) {
       start(i);
       const drops=loot.filter(o=>o.key);
-      assert.equal(drops.length,[5,3,2,1][difficulty]);
+      const cap=[5,3,2,1][difficulty];
+      assert(drops.length>=Math.max(1,cap-1) && drops.length<=cap);
       assert(drops.every(o=>items[o.key] && !exclusions[difficulty]?.includes(o.key)));
     }
   }
@@ -576,9 +607,252 @@ function testItems() {
   p.safe=0;
   hurt();
   assert.deepEqual([state,p.hp,p.shield],["play",40,0]);
-  const durations=()=>["magnet","speed","jump","feather","armor"].map(itemValue);
+  const durations=()=>["magnet","speed","jump","feather","armor"].map(k=>itemValue(k));
   assert.deepEqual(durations(),[3,4,4,6,4]);
-  save.upgrades[0]=save.upgrades[1]=3;
+  save.upgrades=normalizeGear([3,3,0,0,0,0]);
   assert.deepEqual(durations(),[9,10,10,12,10]);
-  console.log("Item simulation passed");
+  save.mode=0;
+  save.hero=0;
+  start(0);
+  save.upgrades.fill(3);
+  for(const k of Object.keys(items)) {
+    start(0);
+    p.hp=1;
+    if(k==="bomb") {
+      mobs[0].x=p.x+100;
+      mobs[0].y=p.y;
+    }
+    save.reserved=k;
+    useReserved();
+    assert.equal(save.reserved,undefined,k);
+    if(k==="medkit") assert.equal(p.hp,24);
+    else if(k==="bomb") assert(mobs[0].dead);
+    else assert.equal(effects[k],itemValue(k),k);
+  }
+  for(const k of exclusions[3]) {
+    save.mode=3;
+    start(0);
+    save.reserved=k;
+    useReserved();
+    assert.equal(save.reserved,k);
+    assert.equal(activateItem(k),false);
+    delete save.reserved;
+  }
+  const originalRandom=Math.random;
+  Math.random=runRandom(721,99);
+  let coins=0;
+  for(const difficulty of [0,1,2,3,ENDLESS]) {
+    save.mode=difficulty;
+    for(const i of maps.keys()) for(let sample=0;sample<6;sample++) {
+      start(i);
+      for(const o of loot) if (!o.type) {
+        coins++;
+        assert(!o.dead && coinSite(o.x,o.y),[difficulty,i,o.x,o.y].join("/"));
+        for(const b of blocks) for(const fraction of (b.lift?[0,0.5,1]:[0])) {
+          const x=b.a+(b.lift?b.dx*fraction:0),y=b.b+(b.lift?b.dy*fraction:0);
+          assert(o.x+6<=x || o.x-6>=x+b.w || o.y+9<=y || o.y-9>=y+b.h);
+        }
+      }
+      const saved={hp:p.hp,shield:p.shield};
+      if(difficulty!==3) activateItem("shield");
+      activateItem("speed");
+      activateItem("double");
+      const snapshot={...effects};
+      cooldown=0.45;
+      hurt(true);
+      assert.equal(p.hp,saved.hp-damageByMode[mode]);
+      assert.equal(p.shield,saved.shield);
+      assert.deepEqual(effects,snapshot);
+      assert.equal(cooldown,0.45);
+    }
+  }
+  Math.random=originalRandom;
+  console.log("Item simulation passed",coins,"coin placements");
+}
+
+function inspectCatalog() {
+  for (const [id,expected] of [1000,1250,1600,2250,1350].entries()) {
+    mode=id===ENDLESS?0:id;
+    stats={coins:0,endless:id===ENDLESS};
+    score=0;
+    const before=save.wallet;
+    for(let j=0;j<1000;j++) {
+      if(j===17) stats=JSON.parse(JSON.stringify(stats));
+      if(stats.endless) mode=j%2;
+      earn(1);
+    }
+    assert.deepEqual([stats.coins,stats.stagePaid,save.wallet-before,score],[expected,expected,expected,1000]);
+  }
+  assert(pickupPrice("double")<limits.double);
+  for (const k of Object.keys(items)) assert(Number.isInteger(pickupPrice(k)) && pickupPrice(k)>0);
+  for (const n of [1,2,3,5]) {
+    let skipped=0;
+    for (let seed=0;seed<1000;seed++) {
+      const list=Array.from({length:n},()=>({key:"shield"}));
+      thinPickups(list,seed);
+      skipped+=list.filter(o=>o.dead).length;
+    }
+    assert(n===1 ? skipped===0 : Math.abs(skipped/(1000*n)-0.15)<0.03);
+  }
+  save.upgrades.fill(0);
+  for (const [i,k] of gearKeys.entries()) {
+    state="shop";
+    const short=shopPrice("upgrade",i)-1;
+    save.wallet=short;
+    purchaseRank(i,0);
+    assert.deepEqual([save.wallet,save.upgrades[i]],[short,0]);
+    save.wallet=10000;
+    for(let rank=0;rank<3;rank++) {
+      const value=itemValue(k), funds=save.wallet, cost=shopPrice("upgrade",i);
+      purchaseRank(i,rank);
+      purchaseRank(i,rank);
+      assert.equal(save.wallet,funds-cost);
+      assert.equal(save.upgrades[i],rank+1);
+      assert(itemValue(k)>value,k);
+    }
+    save.wallet=5000;
+    purchaseRank(i,3);
+    assert.deepEqual([save.wallet,save.upgrades[i]],[5000,3]);
+  }
+  let coins=0;
+  for(mode=0;mode<4;mode++) for(level=0;level<maps.length;level++) {
+    for(let seed=0;seed<8;seed++) {
+      stats={seed};
+      m=runStage(level,stats,mode);
+      buildStage();
+      for(const o of loot) if(!o.type) {
+        coins++;
+        assert(!o.dead && coinSite(o.x,o.y));
+        for(const b of blocks) {
+          for(const phase of b.lift?[0,0.25,0.5,0.75,1]:[0]) {
+            const x=b.lift?b.a+b.dx*phase:b.x,y=b.lift?b.b+b.dy*phase:b.y;
+            assert(o.x+6<=x || o.x-6>=x+b.w || o.y+9<=y || o.y-9>=y+b.h);
+          }
+        }
+      }
+    }
+  }
+  console.log("Catalog and static layout checks passed",coins);
+}
+
+function testJournal() {
+  save.mode=1;
+  start(0);
+  const campaign=()=>JSON.stringify([save.run,save.open,save.level,save.mode,save.records,save.scores]);
+  const before=campaign(), wallet=save.wallet;
+  save.guardianHistory.defeated=guardians.map(g=>g.key);
+  const killBoss=()=>{
+    assert(boss.active);
+    stats.seconds+=12;
+    damageEnemy(boss,boss.hp,true);
+    step(2);
+  };
+  beginActivity("practice",2);
+  assert.equal(boss.type,2);
+  restartCurrent();
+  killBoss();
+  assert.equal(state,"activityResult");
+  assert.equal(save.bossTimes.voidMoth,12);
+  leaveActivity();
+  beginActivity("gauntlet");
+  p.hp=10;
+  p.shield=5;
+  for(let i=0;i<4;i++) {
+    assert.equal(boss.type,i);
+    assert.equal(p.shield,5);
+    assert.equal(p.hp,Math.min(50,10+i*15));
+    killBoss();
+  }
+  assert.equal(save.bossTimes.gauntlet,48);
+  assert.equal(save.wallet,wallet);
+  assert.equal(save.mastery[0],0);
+  assert.equal(save.quests.progress.g_boss,0);
+  leaveActivity();
+  beginActivity("practice",0);
+  hurt(true,false,500);
+  progress(2);
+  assert.equal(state,"activityResult");
+  leaveActivity();
+  assert.equal(campaign(),before);
+  const leg=()=>{
+    for(let i=0;i<3;i++) {
+      const options=activity.options;
+      assert.notEqual(options[0].key,options[1].key);
+      assert.notEqual(options[0].map,options[1].map);
+      offerRoutes();
+      assert.deepEqual(activity.options,options);
+      const pick=activity.options[0];
+      assert(!activity.path.includes(pick.map));
+      selectRoute(pick);
+      selectRoute(pick);
+      assert.equal(activity.path.length,i+1);
+      const coins=save.wallet;
+      completeStage();
+      assert.equal(save.wallet,coins+(pick.key==="treasure"?15:0));
+    }
+    killBoss();
+    assert.equal(state,"bank");
+  };
+  beginActivity("expedition");
+  leg();
+  settleLeg(false);
+  leg();
+  const earned=save.wallet;
+  settleLeg(true);
+  settleLeg(true);
+  assert.equal(save.wallet,earned+150);
+  assert.equal(save.bestLegs,2);
+  leaveActivity();
+  beginActivity("expedition");
+  leg();
+  settleLeg(false);
+  selectRoute(activity.options[0]);
+  const balance=save.wallet;
+  hurt(true,false,500);
+  progress(2);
+  assert.equal(activity.pending,0);
+  assert.equal(save.wallet,balance);
+  leaveActivity();
+  assert.equal(campaign(),before);
+  assert.equal(save.mastery[0],330);
+  equipBadge(0,0);
+  assert(!save.badge);
+  save.mastery[0]=399;
+  awardMastery("kill");
+  equipBadge(0,0);
+  assert.equal(save.badge.id,0);
+  save.hero=3;
+  awardMastery("clear");
+  assert.equal(save.mastery[3],20);
+  save.mastery[3]=2899;
+  awardMastery("boss");
+  assert.equal(save.mastery[3],2900);
+  start(12);
+  stats.clears=13;
+  boss.hp=0;
+  recordPrestige(true);
+  assert.equal(maxPrestige(1),0);
+  start(0);
+  stats.slot=12;
+  stats.clears=13;
+  stats.debug=true;
+  recordPrestige(true);
+  stats.debug=false;
+  stats.endless=true;
+  recordPrestige(true);
+  stats.endless=false;
+  assert.equal(maxPrestige(1),0);
+  for(let rank=0;rank<=3;rank++) {
+    start(0,false,false,rank);
+    start(0,true);
+    restartCurrent();
+    assert.equal(stats.prestige,rank);
+    stats.slot=12;
+    stats.clears=13;
+    recordPrestige(true);
+    assert.equal(maxPrestige(1),Math.min(3,rank+1));
+  }
+  start(0);
+  assert.equal(stats.prestige,0);
+  console.log("Journal activity, campaign isolation, XP and prestige checks passed");
 }

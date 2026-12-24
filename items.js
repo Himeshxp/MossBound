@@ -21,20 +21,90 @@ const items = {
 const limits = {speed:8,jump:8,feather:15,wings:35,lift:190,armor:30,double:15,
   bomb:82,extra:10,maxExtra:30,bossSlow:40};
 const exclusions = {3:["medkit","shield","armor","extra"]};
-const gearKeys = ["shield","magnet","freeze","medkit","reach","bounty"];
-function itemValue(k) {
-  const [guard,pull,ice,heal,reach,bounty] = save.upgrades;
-  switch (k) {
-    case "shield": return 25+5*guard+(save.hero===5?5:0);
-    case "armor": return items[k][2]+2*guard;
-    case "speed": case "jump": case "feather": case "magnet":
-      return items[k][2]+2*pull;
-    case "freeze": return items[k][2]+ice*0.5;
-    case "medkit": return 30+5*heal;
-    case "reach": return 4*reach;
-    case "bounty": return bounty;
-    default: return items[k][2] || limits[k];
+const gearKeys=["shield","magnet","freeze","medkit","reach","bounty",
+  ...Object.keys(items).filter(k=>!["shield","magnet","freeze","medkit"].includes(k))];
+// About 1,000 coins per 13-stage Easy clear. A reserve buys one use,
+// while a rank improves every future pickup. Doubler must pay for itself.
+const gearCosts = {
+  //        reserve, first rank
+  medkit: [24,72],
+  magnet: [30,96],
+  speed: [34,108],
+  jump: [36,120],
+  feather: [42,132],
+  shield: [66,180],
+  double: [12,156],
+  armor: [54,168],
+  bomb: [72,192],
+  wings: [84,204],
+  extra: [114,264],
+  cloak: [90,216],
+  freeze: [132,288],
+  reach: [null,120],
+  bounty: [null,240]
+};
+function pickupPrice(k) {
+  return gearCosts[k][0];
+}
+function thinPickups(list,seed) {
+  // Keep saved loot indices and the original tier rolls. Never remove the sole drop.
+  const drops=list.filter(o=>o.key && !o.dead);
+  if (drops.length<2) return;
+  const random=runRandom(seed,72);
+  if (random()<drops.length*0.15) {
+    const skipped=drops[Math.floor(random()*drops.length)];
+    skipped.dead=true;
+    delete skipped.key;
   }
+}
+function normalizeGear(ranks) {
+  // Earlier purchases bundled these four durations with Shield or Magnet.
+  return gearKeys.map((k,i)=>{
+    const shared={armor:0,speed:1,jump:1,feather:1}[k];
+    const rank=ranks?.[i] ?? (shared!=null ? ranks?.[shared] : 0);
+    return Number.isInteger(rank) ? Math.max(0,Math.min(3,rank)) : 0;
+  });
+}
+function itemValue(k,rank=save.upgrades[gearKeys.indexOf(k)]) {
+  switch (k) {
+    case "shield": return 25+5*rank+(save.hero===5?5:0);
+    case "medkit": return 30+5*rank;
+    case "reach": return 4*rank;
+    case "bounty": return rank;
+    case "double": return limits.double+3*rank;
+    case "bomb": return limits.bomb+8*rank;
+    case "extra": return limits.extra+rank;
+    case "freeze": case "cloak": return items[k][2]+rank*0.5;
+    case "wings": return items[k][2]+rank;
+    default: return items[k][2]+2*rank;
+  }
+}
+function gearStat(k,rank) {
+  const units={shield:"SH",medkit:"PERCENT",reach:"PX",bounty:"COINS",double:"COINS",bomb:"PX",extra:"HP"};
+  return itemValue(k,rank)+" "+(units[k]||"SEC");
+}
+function eligibleItem(k) {
+  return Object.hasOwn(items,k) && !exclusions[mode]?.includes(k);
+}
+function buyPickup(k) {
+  if (state!=="itemDetail" || inspected!==k || save.reserved || !Object.hasOwn(items,k)) return;
+  const price=pickupPrice(k);
+  if (save.wallet<price) return fx("hit");
+  save.wallet-=price;
+  save.reserved=k;
+  persist();
+  fx("purchase");
+}
+function useReserved() {
+  const k=save.reserved;
+  if (!k || !eligibleItem(k) || outside || effects[k] && k!=="double" && k!=="extra") return;
+  if (k==="bomb" && !mobs.some(e=>bombTarget(e,itemValue(k)))) return;
+  if (!activateItem(k)) return;
+  delete save.reserved;
+  saveRun();
+}
+function bombTarget(e,radius) {
+  return !e.dead && !e.elite && Math.hypot(e.x-p.x,e.y-e.height/2-p.y+11)<=radius;
 }
 function magnetRange() {
   return (save.hero===6?158:110)+itemValue("reach");
@@ -54,9 +124,10 @@ function beginItems() {
   effects = {};
   flashes = {};
   for (const k of Object.keys(items)) {
+    if (!eligibleItem(k)) continue;
     const value = stats.effects?.[k];
     if (!Number.isFinite(value) || value<=0) continue;
-    if (items[k][2] || k==="shield") effects[k]=Math.min(value,itemValue(k));
+    if (items[k][2] || k==="shield") effects[k]=Math.min(value,stats.endless && boonSeconds[k] || itemValue(k));
     if (k==="double" && Number.isSafeInteger(value)) effects.double=value;
     if (k==="extra") effects.extra=Math.min(Math.floor(value),limits.maxExtra);
   }
@@ -64,6 +135,7 @@ function beginItems() {
   stats.effects = effects;
 }
 function tickItems(d) {
+  if (stats.guardTime && (stats.guardTime-=d)<=0) stats.guardTime=stats.guardPoints=0;
   for (const k in effects) if (items[k][2] && (effects[k]-=d)<=0) delete effects[k];
   for (const k in flashes) if ((flashes[k].left-=d)<=0) delete flashes[k];
 }
@@ -71,10 +143,20 @@ function flashItem(k,seconds=0.6) {
   flashes[k]={x:p.x,y:p.y-11,left:seconds,total:seconds};
 }
 function mitigate(damage,voidHit) {
+  if (voidHit) return damage;
   if (effects.armor) damage = Math.round(damage*(1-limits.armor/100));
-  if (!voidHit && effects.shield) {
+  if (stats.guardPoints) {
+    const used=Math.min(stats.guardPoints,damage);
+    stats.guardPoints-=used;
+    damage-=used;
+    if (!stats.guardPoints) stats.guardTime=0;
+    flashItem("impact",0.25);
+    if (!damage) fx("crack");
+  }
+  if (damage && effects.shield) {
     const used = Math.min(effects.shield,damage);
     effects.shield -= used;
+    if (!effects.shield) delete effects.shield;
     damage -= used;
     flashItem("impact",0.25);
     burst(p.x,p.y-10,"#70faff");
@@ -83,10 +165,12 @@ function mitigate(damage,voidHit) {
   return damage;
 }
 function activateItem(k) {
+  if (!eligibleItem(k)) return false;
   const value = itemValue(k);
   if (k==="medkit") {
     if (p.hp>=build.hp) return false;
-    p.hp=Math.min(build.hp,p.hp+Math.round(build.hp*value/100));
+    const factor=stats.prestige>=2 ? 0.9 : 1;
+    p.hp=Math.min(build.hp,p.hp+Math.round(build.hp*value*factor/100));
   } else if (k==="extra") {
     const add=Math.min(value,limits.maxExtra-(effects.extra||0));
     if (!add) return false;
@@ -95,17 +179,17 @@ function activateItem(k) {
     p.hp+=add;
   } else if (k==="bomb") {
     for (const e of mobs)
-      if (!e.dead && !e.elite && Math.hypot(e.x-p.x,e.y-e.height/2-p.y+11)<=value)
+      if (bombTarget(e,value))
         damageEnemy(e,e.hp);
   } else if (k==="double") effects.double=(effects.double||0)+value;
-  else effects[k]=value;
+  else effects[k]=Math.max(value,effects[k]||0);
   if (k==="cloak") {
     raid=null;
     for (const e of mobs) e.windup=e.charge=e.evade=0;
   }
   flashItem(k);
   const [name,tier] = items[k];
-  notifyPlayer(tiers[tier][0]+"   "+name);
+  notifyPlayer(k==="medkit" && stats.prestige>=2 ? "MEDKIT   "+(value*9/10)+" PERCENT MAX HP" : tiers[tier][0]+"   "+name);
   burst(p.x,p.y-10,tiers[tier][2],14);
   fx(k==="bomb"?"bomb":k==="extra"?"treasure":"item");
   return true;
@@ -114,9 +198,16 @@ function collectLoot(d) {
   const reach=(save.hero===0?28:save.hero===6?24:19)+itemValue("reach");
   const range=effects.magnet?magnetRange():reach;
   for (const o of loot) {
-    if (o.dead || Math.abs(o.x-p.x)>range) continue;
+    if (o.dead) continue;
+    if (o.pull && (!effects.magnet || Math.hypot(o.x-p.x,o.y-p.y+11)>=range)) {
+      o.x=o.homeX;
+      o.y=o.homeY;
+      o.pull=0;
+    }
+    if (Math.abs(o.x-p.x)>range) continue;
     const dx=p.x-o.x,dy=p.y-11-o.y,r=Math.hypot(dx,dy);
     if (!o.type && effects.magnet && r<range && r>9) {
+      if (!o.pull) { o.homeX=o.x; o.homeY=o.y; }
       o.pull=Math.min(640,(o.pull||0)+1650*d);
       const f=Math.min(1,o.pull*d/r);
       o.x+=dx*f;
@@ -129,14 +220,16 @@ function collectLoot(d) {
     } else {
       burst(o.x,o.y,"#ffdc59",6);
       fx(o.type?"item":"coin");
+      trackQuest({type:o.type===1 ? "gem" : "coin"});
       if (o.type===1) {
         shards++;
         stats.gems++;
         earn(5);
-      } else if (effects.double) {
-        earn(2);
-        effects.double--;
-      } else earn(1);
+      } else {
+        // One physical pickup, one allowance, additive bonuses.
+        earn(1 + (m.condition?.coins ? 1 : 0) + (effects.double ? 1 : 0));
+        if (effects.double && !--effects.double) delete effects.double;
+      }
     }
     o.dead=true;
   }

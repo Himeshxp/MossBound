@@ -49,22 +49,36 @@ function heroStats(id) {
 }
 function recordKill() {
   stats.kills++;
-  save.totalKills++;
+  if (!isPractice()) save.totalKills++;
 }
+const scoreRates = [1, 1.25, 1.5, 2];
 const points = () =>
   Math.round(
-    (stats.coins * 10 + stats.gems * 250 + stats.kills * 50 + stats.clears * 1000) *
-      [1, 1.25, 1.5, 2][mode],
+    ((stats.coins - (stats.coinBonus || 0)) * 10 + stats.gems * 250 + stats.kills * 50 + stats.clears * 1000) *
+      scoreRates[mode],
   );
 const clockText = () =>
   Math.floor(stats.seconds / 60) + "M " + String(Math.floor(stats.seconds) % 60).padStart(2, "0") + "S";
+// Indexed by run mode. Endless switches underlying difficulties between stages.
+const coinRates = [100,125,160,225,135];
 function earn(n) {
+  if (isPractice()) return 0;
+  // Keep fractional bonuses across pickups and checkpoints, but score raw coins.
+  const rate = activity ? 100 : coinRates[runMode()];
+  const credit = n * (rate - 100) + (stats.coinRemainder || 0);
+  const bonus = Math.floor(credit / 100);
+  stats.coinRemainder = credit % 100;
+  stats.coinBonus = (stats.coinBonus || 0) + bonus;
   score += n;
-  stats.coins += n;
-  save.wallet += n;
+  const paid = n + bonus;
+  stats.stagePaid = (stats.stagePaid ?? 0) + paid;
+  stats.coins += paid;
+  save.wallet += paid;
+  return paid;
 }
 // Keep wallet changes and consumed pickups in the same save transaction.
 function saveRun() {
+  if (activity) return persist();
   const area = outside || { loot, mobs, boss, m };
   save.run =
     mode < 2
@@ -91,6 +105,8 @@ function saveRun() {
   persist();
 }
 function completeStage() {
+  if (activity) return activityClear();
+  trackQuest({type:"clear", first:stats.clears===0, clean:!stats.stageDamaged});
   stats.clears++;
   if (!stats.endless) {
     save["best" + level] = Math.max(save["best" + level] || 0, shards);
@@ -112,9 +128,76 @@ function completeStage() {
       ? { mode, level: nextMap(), hero: save.hero, hp: p.hp, shield: p.shield,
           stats: stats.endless ? { ...stats, effects: {...effects}, depth: stats.depth+1 } : { ...stats, effects: {...effects}, slot: stageNumber() } }
       : null;
+  if (save.run) save.run.stats.stageDamaged=false;
+  if (stats.endless && stats.depth % 3 === 0)
+    save.run.pendingRecovery = rollRecovery(save.run);
   persist();
 }
+
+// Both Continue and uninterrupted runs use the same next-stage snapshot.
+const boonSeconds = {speed:20,armor:10};
+function recoveryPool(run) {
+  const max = heroStats(run.hero);
+  max.hp += run.stats.effects?.extra || 0;
+  const hp=Math.min(20,max.hp-run.hp), shield=Math.min(15,max.shield-run.shield);
+  return [
+    {key:"hp",icon:"medkit",name:"HEALTH",gain:hp,text:"RESTORE "+hp+" HP"},
+    {key:"shield",icon:"shield",name:"HERO SHIELD",gain:shield,text:"RESTORE "+shield+" SH"},
+    {key:"speed",icon:"speed",name:"SPEED SHOES",gain:boonSeconds.speed,text:"8 PERCENT FASTER / 20S"},
+    {key:"guard",icon:"shield",name:"BARRIER",gain:25,text:"25 POINTS / UP TO 20S"},
+    {key:"armor",icon:"armor",name:"ARMOR",gain:boonSeconds.armor,text:"30 PERCENT LESS DMG / 10S"},
+    {key:"double",icon:"double",name:"COIN DOUBLER",gain:15,text:"15 EXTRA DOUBLED COINS"},
+  ].filter(o=>o.gain>0);
+}
+function rollRecovery(run) {
+  const pool=recoveryPool(run), previous=run.stats.lastPair || [];
+  const keys=shuffled(pool.map(o=>o.key),runRandom(run.stats.seed??0,51000+run.stats.depth));
+  if (previous.includes(keys[0]) && previous.includes(keys[1])) keys[1]=keys[2];
+  return keys.slice(0,2);
+}
+function recoveryOptions(run) {
+  const pool=recoveryPool(run);
+  const pair=Array.isArray(run.pendingRecovery) ? run.pendingRecovery : rollRecovery(run);
+  return pair.map(key=>pool.find(o=>o.key===key));
+}
+function chooseRecovery(key) {
+  const run=save.run;
+  if (state!=="recovery" || !run?.pendingRecovery || !run.stats.endless) return;
+  const options=recoveryOptions(run), choice=options.find(o=>o.key===key);
+  if (!choice) return;
+  const active=run.stats.effects ??= {};
+  if (key==="guard") {
+    run.stats.guardPoints=choice.gain;
+    run.stats.guardTime=20;
+  } else if (key==="double") active.double=(active.double||0)+choice.gain;
+  else if (boonSeconds[key]) active[key]=choice.gain;
+  else run[key]+=choice.gain;
+  run.stats.lastPair=options.map(o=>o.key);
+  delete run.pendingRecovery;
+  start(run.level,true);
+}
+function recoveryScreen() {
+  const run=save.run;
+  backdrop("ENDLESS REWARDS");
+  label("STAGE "+run.stats.depth+" NEXT   /   "+maps[run.level].name.toUpperCase(),288,74);
+  const condition=endlessCondition(run.stats);
+  if (condition) label((condition.coins?"DOUBLE LOOSE COINS":"10 PERCENT FASTER PATROLS")+
+    "   /   "+condition.left+" STAGES",288,89,1,"#9fe5f5");
+  label("CHOOSE ONE BONUS",288,110,2,gold);
+  recoveryOptions(run).forEach(({key,icon,name,text},i)=>{
+    const x=180+i*216;
+    panel(x-102,140,204,118,ink);
+    itemSprite(icon,x,162,3);
+    label(name,x,185,1,gold);
+    label(text,x,200);
+    button("CHOOSE",x,233,146,()=>chooseRecovery(key));
+  });
+  label(run.hp+" HP     "+run.shield+" SHIELD",288,274,1,"#9fe5f5");
+}
 function beginDefeat() {
+  if (activity) {
+    state="dying"; elapsed=0; persist(); fx("down"); return;
+  }
   state = "dying";
   elapsed = 0;
   save.run = null;
@@ -125,7 +208,7 @@ function revivePrice() {
   return [100, 300, 800, 1600, 3200][stats.revives] ?? 6400 * (stats.revives - 4);
 }
 function revive() {
-  if (state !== "revive" || save.wallet < revivePrice()) return;
+  if (state !== "revive" || runMode() === 3 || save.wallet < revivePrice()) return;
   save.wallet -= revivePrice();
   stats.revives++;
   const bossHP = boss?.hp;
@@ -154,10 +237,14 @@ function revivePrompt() {
   });
 }
 function finish(win) {
+  if (activity) return leaveActivity();
+  recordPrestige(win);
   build.hp -= effects.extra || 0;
   effects = {};
   flashes = {};
   delete stats.effects;
+  delete stats.guardTime;
+  delete stats.guardPoints;
   state = win ? "won" : "over";
   save.run = null;
   originStage = 0;
@@ -186,7 +273,8 @@ function finish(win) {
 function progress(d) {
   if (launchAt >= 0 && t - launchAt >= 0.25) {
     launchAt = -1;
-    start(save.mode === ENDLESS ? 0 : originStage);
+    start(save.mode === ENDLESS ? 0 : originStage,false,false,selectedPrestige);
+    selectedPrestige=0;
     return;
   }
   if (state === "play") {
@@ -197,11 +285,16 @@ function progress(d) {
   if (state === "dying") {
     if (elapsed >= 1.15) {
       elapsed = 0;
+      if (activity) return endActivity(false);
+      if (runMode() === 3) return finish(false);
       state = "revive";
     }
     return;
   }
-  if (state === "between" && elapsed >= 1.65) start(nextMap(), false, true);
+  if (state === "between" && elapsed >= 1.65) {
+    if (save.run?.pendingRecovery) state = "recovery";
+    else start(nextMap(), false, true);
+  }
   if (!["won", "over"].includes(state)) return;
   const count = Math.min(5, Math.floor(elapsed / rowTime));
   if (count > reveal) {
@@ -260,6 +353,7 @@ function drawRaid() {
 let originStage = 0;
 let arrival, selectedAt = -1, launchAt = -1;
 function selectMode(i) {
+  selectedPrestige=0;
   save.mode = i;
   selectedAt = t;
   focusIndex = modes.length;
@@ -290,22 +384,22 @@ function pulseButton(age, x, y, width, drawButton) {
 let heroPage = 0;
 const heroes = {
   0: ["PIP", "WIDER COIN REACH", 0],
-  3: ["FINN", "LATE LEDGE JUMP", 150],
-  4: ["BEA", "QUICK BRAKING", 200],
-  5: ["RIVET", "5 MORE SHIELD", 300],
-  6: ["ORBIT", "MAGNET BOOST", 350],
-  7: ["POGO", "HIGHER STOMP", 450],
-  8: ["MOMO", "HIGHER AIR JUMP", 550],
+  3: ["FINN", "LATE LEDGE JUMP", 780],
+  4: ["BEA", "QUICK BRAKING", 1020],
+  5: ["RIVET", "5 MORE SHIELD", 1320],
+  6: ["ORBIT", "MAGNET BOOST", 1140],
+  7: ["POGO", "HIGHER STOMP", 1500],
+  8: ["MOMO", "HIGHER AIR JUMP", 1800],
 };
 // Hero IDs remain stable across saved runs, outfits and training.
 const roster = Object.keys(heroes).map(Number);
-const gearPrices = [100, 200, 400];
-const trainingPrices = [50, 100, 200];
+const gearSteps = [1, 2, 4];
+const trainingPrices = [90, 180, 330];
 const skins = [
   ["ORIGINAL", 0],
-  ["GLACIER", 100],
-  ["HONEY", 200],
-  ["MIDNIGHT", 300],
+  ["GLACIER", 300],
+  ["HONEY", 480],
+  ["MIDNIGHT", 720],
 ];
 function wallet() {
   panel(12, 10, 118, 24, ink);
@@ -313,6 +407,7 @@ function wallet() {
   label(save.wallet + " COINS", 80, 19, 1, gold);
 }
 function choose(i) {
+  selectedPrestige=0;
   originStage = i;
   selectedAt = -1;
   state = "modes";
@@ -328,11 +423,11 @@ function difficulty() {
   backdrop(state === "info" ? "RUN RULES" : "CHOOSE DIFFICULTY");
   if (state === "info") {
     const lines = [
-      "SHIELD ABSORBS DAMAGE FIRST. AT ZERO HP REVIVE OR END RUN.",
+      "SHIELD ABSORBS DAMAGE FIRST. VOID DAMAGE BYPASSES IT.",
       "EASY   12 DAMAGE   FLAGS AND SPIKE KNOCKBACK",
       "MEDIUM   20 DAMAGE   SPIKES RESET TO FLAG",
       "HARD   32 DAMAGE   NO FLAGS OR SAVES",
-      "HARDCORE   40 DAMAGE   NO FLAGS OR SAVES",
+      "HARDCORE   40 DAMAGE   NO FLAGS   NO SAVES   NO REVIVES",
       "REVIVES START AT 100 COINS AND COST MORE EACH TIME.",
       "STOMP THE GLOWING CORE AFTER A BOSS LANDS",
       "TRAIL SHOP FOR ITEM GUIDE. VOID BYPASSES ITEM SHIELD.",
@@ -357,7 +452,7 @@ function difficulty() {
         "12 DMG   FLAGS   NO RAIDS",
         "20 DMG   FLAGS   RAIDS",
         "32 DMG   NO FLAGS",
-        "40 DMG    NO FLAGS",
+        "40 DMG   NO FLAGS   NO REVIVES",
         "EASY AND MEDIUM   BOSS EVERY 3",
       ][i],
       378,
@@ -365,7 +460,7 @@ function difficulty() {
       1,
       cream,
     );
-    label(["1X", "1.25X", "1.5X", "2X", "LOOP"][i] + "   BEST " + (save.records[i] || 0), 378, y + 4, 1, gold);
+    label(coinRates[i]/100 + "X COINS   " + (i===ENDLESS?"":scoreRates[i]+"X SCORE   ") + "BEST " + (save.records[i] || 0), 378, y + 4, 1, gold);
   });
   label(["FIXED TRAILS   MIXED LOOT", "MIXED TRAILS AND MOBS", "SHUFFLED MAPS AND HAZARDS",
     "FULL REMIX   40 DAMAGE", "NEW ROUTES EVERY LOOP"][save.mode], 288, 308, 1, "#9beaff");
@@ -374,6 +469,13 @@ function difficulty() {
   button("BACK", 158, 273, 132, () => (state = "menu"));
   button("i", 463, 273, 42, () => (state = "info"));
   label("RULES", 419, 269);
+  if (originStage===0 && maxPrestige(save.mode)) {
+    button("RANK",465,49,93,()=>state="prestige",!!selectedPrestige);
+    if (selectedPrestige) {
+      rect(0,302,W,22,ink);
+      label(prestigeText(selectedPrestige),288,308,1,gold);
+    }
+  }
   if (age >= 0) {
     buttons = [];
     if (save.reduceMotion) return;
@@ -385,13 +487,16 @@ function difficulty() {
 function shopPrice(kind, index) {
   if (kind === "hero") return heroes[index][2];
   if (kind === "skin") return skins[index][1];
-  return gearPrices[save.upgrades[index]];
+  const k=gearKeys[index], step=gearSteps[save.upgrades[index]];
+  if (!step) return undefined;
+  return gearCosts[k][1]*step;
 }
 function buy(kind, index) {
+  if (kind==="upgrade" && !gearKeys[index]) return;
   const cost = shopPrice(kind, index);
   const key = kind + index;
-  const owned = save.owned.includes(key);
-  if (kind === "upgrade" && save.upgrades[index] >= 3) return;
+  const owned = kind!=="upgrade" && save.owned.includes(key);
+  if (!Number.isFinite(cost) || (kind === "upgrade" && save.upgrades[index] >= 3)) return;
   if (!owned && save.wallet < cost) {
     feedback = "NEED " + (cost - save.wallet) + " MORE COINS";
     feedbackUntil = t + 1.6;
@@ -416,6 +521,11 @@ function buy(kind, index) {
   persist();
   fx(!owned ? "purchase" : "select");
 }
+function purchaseRank(i,shownRank) {
+  if (save.upgrades[i]!==shownRank) return;
+  if (state!=="shop" && state!=="itemDetail") return;
+  buy("upgrade",i);
+}
 function shop() {
   backdrop("TRAIL SHOP");
   wallet();
@@ -426,9 +536,10 @@ function shop() {
       else shopPage = focusIndex = i;
     }, i === shopPage),
   );
+  const pages=Math.ceil(gearKeys.length/3);
   const kind = ["hero", "skin", "upgrade"][shopPage];
   const cards = shopPage === 0 ? roster.slice(heroPage * 3, heroPage * 3 + 3)
-    : shopPage === 1 ? [1, 2, 3] : [0, 1, 2].map(i => i + gearPage * 3);
+    : shopPage === 1 ? [1, 2, 3] : gearKeys.slice(gearPage*3,gearPage*3+3).map(k=>gearKeys.indexOf(k));
   for (const [slot, i] of cards.entries()) {
     const x = 288 + (slot - (cards.length - 1) / 2) * 137;
     const cost = shopPrice(kind, i);
@@ -467,15 +578,14 @@ function shop() {
         label(heroes[i][1], x, 186);
       }
     }
-    button(price, x, 214, 100, () => buy(kind, i), price === "USE");
+    const shownRank=save.upgrades[i];
+    button(price, x, 214, 100, () => kind==="upgrade" ? purchaseRank(i,shownRank) : buy(kind, i), price === "USE");
   }
   label(
     t < feedbackUntil
       ? feedback
       : shopPage === 2
-        ? gearPage
-          ? "HEAL MORE   REACH COINS   EARN MORE PER KILL"
-          : "ITEM UPGRADES   1/2"
+        ? "ITEM UPGRADES   "+(gearPage+1)+"/"+pages
         : shopPage === 1
           ? heroes[save.hero][0] + "   SKINS UNLOCK FOR ALL HEROES"
           : "HEROES   " + (heroPage + 1) + "/3",
@@ -486,7 +596,7 @@ function shop() {
   );
   if (shopPage === 0 || shopPage === 2) {
     for (const dir of [-1, 1]) pageArrow(288 + dir * 222, 177, dir, () => {
-      if (shopPage === 2) gearPage = 1 - gearPage;
+      if (shopPage === 2) gearPage = (gearPage+dir+pages)%pages;
       else {
         heroPage = (heroPage + dir + 3) % 3;
         // Keep the same arrow focused even on the single-card page.
@@ -503,7 +613,7 @@ function results() {
   if (state === "between") {
     panel(113, 103, 350, 112, ink);
     label("STAGE " + stageNumber() + " CLEAR", 288, 120, 2, gold);
-    label(stageNumber() === 1 ? "DOUBLE JUMP UNLOCKED" : score + " COINS   " + shards + "/3 GEMS", 288, 149);
+    label(stageNumber() === 1 ? "DOUBLE JUMP UNLOCKED" : (stats.stagePaid ?? score) + " COINS   " + shards + "/3 GEMS", 288, 149);
     label("NEXT   " + maps[nextMap()].name.toUpperCase(), 288, 177, 2, cream);
     rect(134, 201, 308 * Math.min(1, elapsed / 1.65), 3, gold);
     return;
@@ -532,7 +642,7 @@ function results() {
   });
   if (reveal === 5) {
     label(Math.floor(stats.points * (1 - (1 - tally / 36) ** 2)) + " PTS", 288, 178, 2, gold);
-    label("BEST " + save.records[runMode()] + "   " + save.recordNames[runMode()], 288, 201);
+    label("BEST " + save.records[runMode()] + "   " + save.player, 288, 201);
   }
   if (waitingForResults()) return;
   button("NEW RUN", 215, 238, 126, () => start(0), true);
@@ -558,7 +668,15 @@ function editName() {
   state = "name";
 }
 function acceptName() {
-  if (draftName.trim()) save.player = draftName.trim();
+  const name = draftName.trim();
+  if (name && name!==save.player) {
+    for (const entry of save.scores) if (entry.player===save.player) entry.player=name;
+    save.player=name;
+    if (save.run?.stats) save.run.stats.player=name;
+    if (stats) stats.player=name;
+    for (const names of [save.recordNames,save.stageNames])
+      names.forEach((value,i)=>{ if (value) names[i]=name; });
+  }
   persist();
   state = "profile";
   fx("select");
@@ -595,6 +713,7 @@ function profile() {
   panel(72, 76, 162, 161, ink);
   hero(153, 160, 3, 1, false, false);
   label(save.player, 153, 172, 2, gold);
+  drawMasteryBadge(153,86);
   label(heroes[save.hero][0] + "   " + skins[save.skin][0], 153, 201);
   label("STAGE " + (save.open + 1) + " / " + maps.length, 153, 219, 1, "#82e4ff");
   const scores = modes.map((_, i) => save.records[i] || 0);
@@ -604,8 +723,12 @@ function profile() {
   label(Math.max(...scores), 313, 109, 2, gold);
   label(save.totalKills, 437, 109, 2, "#75eaff");
   modes.forEach((name, i) => {
-    label(name, 297, 155 + i * 19);
-    label(save.recordNames[i] || "-", 385, 155 + i * 19, 1, "#97c7df");
+    label(name, 287, 155 + i * 19);
+    if (save.prestige[i]>0) {
+      panel(321,152+i*19,21,13,ink,2);
+      label("P"+save.prestige[i],332,155+i*19,1,gold);
+    }
+    label(save.recordNames[i] ? save.player : "-", 385, 155 + i * 19, 1, "#97c7df");
     label(scores[i], 472, 155 + i * 19, 1, gold);
   });
   button("EDIT NAME", 178, 267, 172, editName, true);

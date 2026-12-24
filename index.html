@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <title>Mossbound</title>
   <style>
     html,
@@ -12,6 +12,12 @@
       height: 100dvh;
       overscroll-behavior: none;
     }
+    #safe-area {
+      position: fixed;
+      inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+             env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    }
+    #playfield { position: absolute; inset: 0; }
     canvas {
       touch-action: none;
       user-select: none;
@@ -25,7 +31,8 @@
       #rotate {
         display: block;
         position: absolute;
-        top: 12%;
+        top: 10%;
+        pointer-events: none;
         width: 100%;
         text-align: center;
         color: #fff6d8;
@@ -34,6 +41,7 @@
     }
   </style>
   <body>
+    <div id="safe-area"><div id="playfield"></div></div>
     <div id="rotate">Rotate for a larger play area</div>
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script>
     <script src="weapons.js"></script>
@@ -49,8 +57,10 @@
     <script src="adventure.js"></script>
     <script src="art.js"></script>
     <script src="run.js"></script>
+    <script src="quests.js"></script>
     <script src="items.js"></script>
     <script src="item-art.js"></script>
+    <script src="journal.js"></script>
     <script src="game.js"></script>
   </body>
 </html>
