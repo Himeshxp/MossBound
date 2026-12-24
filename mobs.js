@@ -149,14 +149,14 @@ function moveMob(e, d) {
   const dx = p.x - e.x,
     dist = Math.abs(dx),
     kind = e.fly || 0;
-  const close = dist < 195 && Math.abs(e.b - p.y) < 65;
+  const close = !effects.cloak && dist < 195 && Math.abs(e.b - p.y) < 65;
   const rate = 1 + mode * 0.09 + Math.min(0.25, level * 0.025);
   const patrol = (e.r - 10) * Math.sin(e.age * 1.26 * rate + e.id);
   e.face = dx >= 0 ? 1 : -1;
   e.warn = false;
   e.y = e.b;
   const above = p.v > 15 && p.y < e.b-e.height-8 && p.y > e.b-e.height-55;
-  if (mode && above && dist < 27 && e.age > e.dodgeAt && !e.windup && !e.charge) {
+  if (!effects.cloak && mode && above && dist < 27 && e.age > e.dodgeAt && !e.windup && !e.charge) {
     e.dodgeAt = e.age + [0,4,2.6,2][mode];
     if (!e.elite && (mode >= 2 || (e.id + Math.floor(e.age)) % 3 === 0)) {
       e.evade = 0.23;
@@ -252,10 +252,10 @@ function fightMobs(d, last, held) {
   for (const e of mobs) {
     if (e.dead) continue;
     const oldTop = e.y-e.height;
-    moveMob(e, d);
+    if (!effects.freeze) moveMob(e, d);
     const top = e.y - e.height;
     if (e.stun || Math.abs(e.x - p.x) > e.half + 5 || p.y < top || p.y >= e.y + 19) continue;
-    if (p.barrier > 0 || (p.v >= 0 && last <= oldTop + 6)) {
+    if (p.v >= 0 && last <= oldTop + 6) {
       p.y = top;
       stomp(held);
       damageEnemy(e, 10, true);

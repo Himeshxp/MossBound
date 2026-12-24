@@ -23,7 +23,7 @@ let mode = 1,
   mapPage = 0,
   feedback = "",
   feedbackUntil = 0;
-const damageByMode = [12, 20, 32];
+const damageByMode = [12, 20, 32, 40];
 const rowTime = 0.17,
   tallyStart = 0.93,
   tallyEnd = 1.61;
@@ -51,7 +51,6 @@ function recordKill() {
   stats.kills++;
   save.totalKills++;
 }
-const duration = (i) => [2, 5, 4][i] + (save.upgrades[i] || 0) * [0.5, 1, 0.75][i];
 const points = () =>
   Math.round(
     (stats.coins * 10 + stats.gems * 250 + stats.kills * 50 + stats.clears * 1000) *
@@ -78,7 +77,7 @@ function saveRun() {
           checkpoint,
           flag: area.m.flag,
           newRoute: !area.m.legacy,
-          stats: { ...stats },
+          stats: { ...stats, effects: {...effects} },
           score,
           shards,
           chest,
@@ -111,7 +110,7 @@ function completeStage() {
   save.run =
     mode < 2
       ? { mode, level: nextMap(), hero: save.hero, hp: p.hp, shield: p.shield,
-          stats: stats.endless ? { ...stats, depth: stats.depth+1 } : { ...stats, slot: stageNumber() } }
+          stats: stats.endless ? { ...stats, effects: {...effects}, depth: stats.depth+1 } : { ...stats, effects: {...effects}, slot: stageNumber() } }
       : null;
   persist();
 }
@@ -155,6 +154,10 @@ function revivePrompt() {
   });
 }
 function finish(win) {
+  build.hp -= effects.extra || 0;
+  effects = {};
+  flashes = {};
+  delete stats.effects;
   state = win ? "won" : "over";
   save.run = null;
   originStage = 0;
@@ -285,12 +288,11 @@ function pulseButton(age, x, y, width, drawButton) {
   }
 }
 let heroPage = 0;
-const barrierDuration = () => duration(0) + (save.hero === 5 ? 0.75 : 0);
 const heroes = {
   0: ["PIP", "WIDER COIN REACH", 0],
   3: ["FINN", "LATE LEDGE JUMP", 150],
   4: ["BEA", "QUICK BRAKING", 200],
-  5: ["RIVET", "LONGER BARRIER", 300],
+  5: ["RIVET", "5 MORE SHIELD", 300],
   6: ["ORBIT", "MAGNET BOOST", 350],
   7: ["POGO", "HIGHER STOMP", 450],
   8: ["MOMO", "HIGHER AIR JUMP", 550],
@@ -330,10 +332,10 @@ function difficulty() {
       "EASY   12 DAMAGE   FLAGS AND SPIKE KNOCKBACK",
       "MEDIUM   20 DAMAGE   SPIKES RESET TO FLAG",
       "HARD   32 DAMAGE   NO FLAGS OR SAVES",
-      "HARDCORE   ONE HIT KILLS   NO FLAGS OR SAVES",
+      "HARDCORE   40 DAMAGE   NO FLAGS OR SAVES",
       "REVIVES START AT 100 COINS AND COST MORE EACH TIME.",
       "STOMP THE GLOWING CORE AFTER A BOSS LANDS",
-      "GOLD STARS GIVE A BRIEF BARRIER. NO SHIELD REFILL.",
+      "TRAIL SHOP FOR ITEM GUIDE. VOID BYPASSES ITEM SHIELD.",
       "STAGE REPAIR   EASY 16 SH AND 15 HP   MED 10 SH   HARD 8 SH",
       "DODGE RED AIR STRIKES ON MEDIUM AND ABOVE.",
     ];
@@ -355,7 +357,7 @@ function difficulty() {
         "12 DMG   FLAGS   NO RAIDS",
         "20 DMG   FLAGS   RAIDS",
         "32 DMG   NO FLAGS",
-        "ONE HIT    NO FLAGS",
+        "40 DMG    NO FLAGS",
         "EASY AND MEDIUM   BOSS EVERY 3",
       ][i],
       378,
@@ -366,7 +368,7 @@ function difficulty() {
     label(["1X", "1.25X", "1.5X", "2X", "LOOP"][i] + "   BEST " + (save.records[i] || 0), 378, y + 4, 1, gold);
   });
   label(["FIXED TRAILS   MIXED LOOT", "MIXED TRAILS AND MOBS", "SHUFFLED MAPS AND HAZARDS",
-    "FULL REMIX   ONE HIT", "NEW ROUTES EVERY LOOP"][save.mode], 288, 308, 1, "#9beaff");
+    "FULL REMIX   40 DAMAGE", "NEW ROUTES EVERY LOOP"][save.mode], 288, 308, 1, "#9beaff");
   const age = launchAt < 0 ? -1 : t - launchAt;
   pulseButton(age, 320, 273, 142, () => button("PLAY", 320, 273, 142, launchRun, true, true));
   button("BACK", 158, 273, 132, () => (state = "menu"));
@@ -445,11 +447,7 @@ function shop() {
     panel(x - 65, 114, 130, 126, ink);
     if (shopPage === 2) {
       const rank = save.upgrades[i];
-      pickup(x, 139, [2, 4, 5, 3, 0, 1][i]);
-      label(["BARRIER", "COIN STORM", "FROST", "MEDKIT", "REACH", "BOUNTY"][i], x, 164, 1, gold);
-      const effect =
-        i < 3 ? duration(i) + " SEC" : [30 + 5 * rank + " HP", 4 * rank + " PX", rank + " C"][i - 3];
-      label(effect + "   LV " + rank + "/3", x, 180);
+      gearCard(x,i,rank);
     } else {
       hero(
         x,
@@ -477,7 +475,7 @@ function shop() {
       : shopPage === 2
         ? gearPage
           ? "HEAL MORE   REACH COINS   EARN MORE PER KILL"
-          : "TIMED POWERS   1/2"
+          : "ITEM UPGRADES   1/2"
         : shopPage === 1
           ? heroes[save.hero][0] + "   SKINS UNLOCK FOR ALL HEROES"
           : "HEROES   " + (heroPage + 1) + "/3",
@@ -498,6 +496,7 @@ function shop() {
     });
   }
   button("BACK", 288, 277, 118, () => (state = "menu"));
+  button("ITEMS", 447, 277, 116, () => state = "guide");
 }
 function results() {
   rect(0, 0, W, H, "#081124ad");

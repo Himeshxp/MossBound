@@ -96,7 +96,6 @@ if (save.run === undefined && Number.isInteger(save.flag) && maps[save.flag]) {
       coins,
       gems: save.shards || 0,
       clears: 0,
-      rare: -1,
     },
   };
 }
@@ -142,8 +141,6 @@ function start(i, resume = false, carry = false) {
           clears: 0,
           origin: i,
           seed: Math.floor(Math.random() * 4294967296),
-          rareType: Math.random() < 0.5 ? 4 : 5,
-          rare: Math.random() < 0.28 ? i + Math.floor(Math.random() * Math.min(3, maps.length - i)) : -1,
         };
   }
   if (!carry) {
@@ -153,18 +150,13 @@ function start(i, resume = false, carry = false) {
     stats.slot ??= i;
     if (!old && !stats.endless && mode >= 2) {
       stats.order = routeOrder(stats.seed, i, false);
-      if (stats.rare >= 0) stats.rare = stats.order[stats.rare];
     }
   } else if (stats.endless) stats.depth++;
   else stats.slot++;
   // Use the original tuning tables for both legs of an Endless run.
   if (stats.endless) mode = stats.depth % 3 === 1 ? 0 : 1;
-  if (stats.endless && stats.seed != null) {
-    const cycle = Math.floor((stats.depth - 1) / 12);
-    const rareRoll = runRandom(stats.seed, 20000 + cycle);
-    stats.rare = rareRoll() < 0.28 ? routeOrder(stats.seed, 0, true, cycle)[Math.floor(rareRoll()*12)] : -1;
-    stats.rareType = rareRoll() < 0.5 ? 4 : 5;
-  }
+  delete stats.rare;
+  delete stats.rareType;
   stats.revives ??= 0;
   stats.player ??= save.player || "GUEST";
   if (old?.hero != null) {
@@ -172,6 +164,7 @@ function start(i, resume = false, carry = false) {
     save.skin = save.outfits[old.hero] || 0;
   }
   build = heroStats(save.hero);
+  beginItems();
   // Old saves counted hearts. Convert their remaining fraction to combined durability.
   const legacy = old && old.shield == null;
   const remaining = legacy ? Math.ceil((old.hp * (build.hp + build.shield)) / 3) : 0;
@@ -238,9 +231,7 @@ function respawn(hp, shield) {
     touchJump: false,
     safe: 0.85,
     shield: Math.min(shield, build.shield),
-    barrier: 0,
-    frost: 0,
-    magnet: 0,
+    flapped: false,
     air: canAirJump(),
     stun: 0,
     spring: 0,
@@ -261,9 +252,9 @@ function burst(x, y, c, n = 10) {
     });
 }
 function hurt(fall = false, spike = false, bonus = 0) {
-  if (state !== "play" || (!fall && (p.safe > 0 || p.barrier > 0))) return;
+  if (state !== "play" || (!fall && p.safe > 0)) return;
   fx("hit");
-  const damage = mode === 3 ? p.hp + p.shield : damageByMode[mode] + bonus;
+  const damage = mitigate(damageByMode[mode] + bonus, fall);
   const absorbed = Math.min(p.shield, damage);
   p.shield -= absorbed;
   p.hp = Math.max(0, p.hp - (damage - absorbed));
@@ -298,10 +289,8 @@ function step(d) {
   p.stun -= d;
   p.spring -= d;
   p.safe -= d;
-  p.barrier -= d;
-  p.magnet -= d;
-  p.frost -= d;
-  if (!outside) airAttack(d);
+  tickItems(d);
+  if (!outside && !effects.freeze && !effects.cloak) airAttack(d);
   if (state !== "play") return;
   buffer -= d;
   p.grace -= d;
@@ -325,7 +314,7 @@ function step(d) {
   const walking = touchHeld("right") || touchHeld("left");
   p.stride = walking && dir === p.face ? p.stride + d : 0;
   const sprint = pad.run || keys.SHIFT.isDown ? 1 : clamp((p.stride - 0.25) / 0.24, 0, 1);
-  const speed = build.speed * (0.8 + sprint * 0.2);
+  const speed = build.speed * (effects.speed ? 1+limits.speed/100 : 1) * (0.8 + sprint * 0.2);
   if (dir) p.face = dir;
   const accel = p.ground ? (dir ? 2020 : save.hero === 4 ? 4100 : 2450) : dir ? 1480 : 1030;
   if (p.stun <= 0) p.u += clamp(dir * speed - p.u, -d * accel, d * accel);
@@ -334,27 +323,36 @@ function step(d) {
   if (
     buffer > 0 &&
     p.grace <= 0 &&
-    p.air &&
+    (p.air || (effects.wings && !p.flapped)) &&
     p.stun <= 0 &&
     !(
       p.v > 0 && blocks.some((b) => p.x > b.x - 6 && p.x < b.x + b.w + 6 && b.y >= p.y && b.y - p.y < 12)
     )
   ) {
-    p.air = false;
-    p.v = save.hero === 8 ? -358 : -322;
+    if (p.air) {
+      p.air = false;
+      p.v = save.hero === 8 ? -358 : -322;
+    } else {
+      p.flapped = true;
+      p.v = -limits.lift;
+      flashItem("flap",0.32);
+    }
     buffer = 0;
     fx("jump");
     burst(p.x, p.y, "#79efff", 14);
   }
   if (p.grace > 0 && buffer > 0) {
-    p.v = -Math.sqrt(2240 * build.jump) - 1120 / 240;
+    p.v = -Math.sqrt(2240 * build.jump * (effects.jump ? 1+limits.jump/100 : 1)) - 1120 / 240;
+    if (effects.jump) burst(p.x,p.y,"#7dff99",13);
     p.grace = buffer = 0;
     p.ground = null;
     fx("jump");
     burst(p.x, p.y, "#fff6ce", 5);
   }
   if (!held && p.spring <= 0 && p.v < -180) p.v += d * 1250;
-  p.v = Math.min(540, p.v + 1120 * d);
+  const slow = p.v<0 ? 0 : effects.wings ? limits.wings : effects.feather ? limits.feather : 0;
+  const gravity = 1-slow/100;
+  p.v = Math.min(540*gravity, p.v + 1120 * gravity * d);
   p.x = clamp(p.x + p.u * d, 7, outside ? W - 7 : (m.end + 3) * T);
   const overlap = (b) => p.x + 6 > b.x && p.x - 6 < b.x + b.w;
   for (let b of blocks)
@@ -378,6 +376,7 @@ function step(d) {
         p.ground = b;
         p.v = 0;
         p.grace = (save.hero === 3 ? 0.19 : 0.115) + [0.06, 0.025, 0, 0][mode];
+        p.flapped = false;
         p.air = canAirJump();
         p.spring = 0;
       } else if (!b.thin && last - 21 >= b.y + b.h && p.y - 21 < b.y + b.h) {
@@ -396,50 +395,9 @@ function step(d) {
   }
   if (state !== "play") return;
   advanceWeapon(d);
-  combat(d * [0.76, 0.9, 1, 1][mode] * (p.frost > 0 ? 0.4 : 1), last, held);
+  combat(d * [0.76, 0.9, 1, 1][mode], last, held);
   if (state !== "play") return;
-  for (const o of loot) {
-    if (o.dead || Math.abs(o.x - p.x) > 160 || (o.type === 3 && p.hp >= build.hp)) continue;
-    const radius =
-      o.type === 0
-        ? p.magnet > 0
-          ? save.hero === 6
-            ? 158
-            : 100
-          : save.hero === 0
-            ? 28
-            : save.hero === 6
-              ? 24
-              : 19
-        : 19;
-    const reach = radius + (o.type === 0 ? save.upgrades[4] * 4 : 0);
-    if (Math.hypot(o.x - p.x, o.y - p.y + 11) >= reach) continue;
-    o.dead = true;
-    burst(o.x, o.y, "#ffdc59", 6);
-    fx(o.type ? "item" : "coin");
-    if (!o.type) earn(1);
-    if (o.type === 1) {
-      shards++;
-      stats.gems++;
-      earn(5);
-    }
-    if (o.type === 2) {
-      p.barrier = barrierDuration();
-      notifyPlayer("TEMPORARY BARRIER");
-    }
-    if (o.type === 3) {
-      p.hp = Math.min(build.hp, p.hp + 30 + 5 * save.upgrades[3]);
-      notifyPlayer("HP RESTORED");
-    }
-    if (o.type === 5) {
-      p.frost = duration(2);
-      notifyPlayer("RARE   FROST SLOWS FOES");
-    }
-    if (o.type === 4) {
-      p.magnet = duration(1);
-      notifyPlayer("RARE   COIN STORM");
-    }
-  }
+  collectLoot(d);
   if (outside) return;
   if (mode < 2) {
     const court = level === 2 ? 157 : 162;
@@ -470,6 +428,8 @@ function action(k) {
       state = "pause";
       saveRun();
     } else if (state === "pause") state = "play";
+    else if (state === "itemDetail") state = itemBack;
+    else if (state === "guide") state = "shop";
     else if (state === "reset") state = "profile";
     else if (state === "info") state = "modes";
     else if (["keyboard","layout","debug"].includes(state)) {
@@ -535,9 +495,10 @@ function buildStage() {
     for (let i = 0; i < n; i++) item(x + i, y, 0);
   });
   m.gems.forEach((v) => item(...v, 1));
-  // Retain the original item indices for saved games, but only expose selected stars.
+  // Retain the original item indices for saved games, including dormant slots.
   m.buffs.forEach((v, i) => {
     item(...v, 2);
+    loot.at(-1).scatter = true;
     if (i !== Math.floor(m.buffs.length / 2) && !(mode === 0 && i === 0)) loot.at(-1).dead = true;
   });
   if (outside) return;
@@ -561,9 +522,9 @@ function buildStage() {
     )
       o.y -= T;
   if (mode < 3) {
-    const healX = level === 2 ? 98 : level === 1 ? 93 : m.flag - 3;
-    item(healX, floorAt(healX) - 1, 3);
-    if (mode === 0 || mode === 1) item(m.end - 2, floorAt(m.end) - 1, 3);
+    const supplyX = level === 2 ? 98 : level === 1 ? 93 : m.flag - 3;
+    item(supplyX, floorAt(supplyX) - 1, 2);
+    if (mode === 0 || mode === 1) item(m.end - 2, floorAt(m.end) - 1, 2);
     if (mode === 0) {
       const rest = m.land.find(
         ([x, y, w, h]) =>
@@ -573,12 +534,16 @@ function buildStage() {
           w >= 5 &&
           !m.spikes.some(([a, b, n]) => b === y && a < x + 3 && a + n > x),
       );
-      if (rest) item(rest[0] + 1, rest[1] - 1, 3);
-      else item(5, floorAt(5) - 1, 3);
+      if (rest) item(rest[0] + 1, rest[1] - 1, 2);
+      else item(5, floorAt(5) - 1, 2);
     }
   }
   if (stats.seed != null) scatterRewards(m, loot);
-  if (stats.rare === level) item(7, floorAt(7) - 2, stats.rareType ?? 4);
+  const random = runRandom(m.stageSeed ?? level, 71);
+  for (const o of loot) if (o.type===2 && !o.dead) {
+    o.key=rollItem(random,mode);
+    if (!o.key) o.dead=true;
+  }
 }
 
 let pad = {};

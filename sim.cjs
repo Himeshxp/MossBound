@@ -8,6 +8,7 @@ const source = [
   "mobs.js",
   "adventure.js",
   "run.js",
+  "items.js",
   "game.js",
 ]
   .map((name) => fs.readFileSync(name, "utf8"))
@@ -18,7 +19,7 @@ const test = new Function(
   "localStorage",
   "fx",
   "assert",
-  source + "\n(" + simulate.toString() + ")()",
+  source + "\n(" + (process.argv.includes("--items") ? testItems : simulate).toString() + ")()",
 );
 test(
   { Math: { Clamp: (x, a, b) => Math.max(a, Math.min(x, b)) } },
@@ -151,8 +152,8 @@ function simulate() {
     p.x = (sx + sw / 2) * T;
     p.y = 14 * T;
     tick();
-    if (difficulty === 3) assert.equal(state, "dying");
-    else {
+    assert.equal(state,"play");
+    {
       assert.deepEqual(
         [p.hp, p.shield],
         [Math.min(50, 80 - damageByMode[difficulty]), Math.max(0, 30 - damageByMode[difficulty])],
@@ -210,7 +211,7 @@ function simulate() {
   buy("hero", 3);
   buy("skin", 1);
   buy("upgrade", 2);
-  assert.equal(duration(2), 4.75);
+  assert.equal(itemValue("freeze"), 4.5);
   assert.equal(save.wallet, 0);
   buy("hero", 4);
   assert.equal(save.hero, 3);
@@ -461,4 +462,123 @@ function simulate() {
   start(6);
   assert(!m.legacy && save.run.newRoute);
   console.log("Mode, health, weapon, stomp, transition and training tests passed");
+}
+
+function testItems() {
+  const rng=runRandom(12345,71);
+  const counts=tiers.map(()=>0);
+  for(let i=0;i<100000;i++) counts[items[rollItem(rng,0)][1]]++;
+  counts.forEach((n,i)=>assert(Math.abs(n/1000-tiers[i][1])<0.5));
+  console.log("Tier counts",counts);
+  for(let i=0;i<500;i++) assert(!exclusions[3].includes(rollItem(rng,3)));
+  assert.equal(rollItem(rng,0,Object.keys(items)),null);
+  keys={RIGHT:{},LEFT:{},SPACE:{isDown:true},SHIFT:{}};
+  save.mode=1;
+  start(0);
+  const initial=loot.map(o=>o.key);
+  assert(!activateItem("medkit"));
+  p.hp=10;
+  activateItem("medkit");
+  assert.equal(p.hp,25);
+  for (const k of ["armor","speed","shield","extra","double","double","jump","feather","wings"]) activateItem(k);
+  tickItems(1);
+  activateItem("speed");
+  assert.equal(effects.speed,4);
+  p.safe=0;
+  hurt(false,true);
+  assert.deepEqual([effects.shield,effects.jump,effects.double,p.hp],[11,3,30,35]);
+  hurt(true);
+  assert.deepEqual([effects.shield,p.shield,build.hp],[11,16,60]);
+  start(0,true);
+  assert.deepEqual(loot.map(o=>o.key),initial);
+  assert.deepEqual([effects.shield,effects.double,build.hp,p.hp],[11,30,60,35]);
+  completeStage();
+  start(1,false,true);
+  assert.equal(build.hp,60);
+  tickItems(60);
+  assert(!effects.armor && !effects.wings && effects.double===30);
+  activateItem("magnet");
+  const coin={type:0,x:p.x+90,y:p.y-11};
+  loot=[coin];
+  const before=score;
+  collectLoot(1/120);
+  assert(coin.x>p.x+89 && coin.x<p.x+90 && !coin.dead);
+  for(let i=0;i<100;i++) collectLoot(1/120);
+  assert(coin.dead && score===before+2 && effects.double===29);
+  loot=Array.from({length:30},()=>({type:0,x:p.x,y:p.y-11}));
+  collectLoot(1/120);
+  assert.equal(score,before+61);
+  start(2);
+  assert.deepEqual(effects,{});
+  assert.equal(build.hp,50);
+  const enemy=mobs[0];
+  enemy.x=p.x+30;
+  enemy.y=p.y;
+  const elite={...enemy,elite:true},far={...enemy,x:p.x+100};
+  mobs=[enemy,elite,far];
+  boss=makeBoss();
+  boss.x=p.x;
+  activateItem("freeze");
+  combat(0.1,p.y,false);
+  assert.equal(enemy.age,0);
+  activateItem("bomb");
+  assert(enemy.dead && !elite.dead && !far.dead && boss.hp===boss.maxHP);
+  boss.active=true;
+  p.x=boss.left;
+  combat(0.1,p.y,false);
+  assert(Math.abs(boss.clock-0.06)<1e-6);
+  tickItems(5);
+  raid={wait:1};
+  activateItem("cloak");
+  assert(!raid);
+  const shooter={...far,fly:3,wait:0.001,x:p.x+45,b:p.y,lo:p.x,hi:p.x+100};
+  moveMob(shooter,0.01);
+  assert(!shots.length && !shooter.warn);
+  tickItems(7);
+  shooter.wait=0.001;
+  moveMob(shooter,0.01);
+  assert.equal(shots.length,1);
+  start(0);
+  save.open=0;
+  activateItem("wings");
+  p.y=175;
+  p.air=false;
+  p.grace=0;
+  buffer=0.1;
+  step(1/120);
+  assert(p.flapped && p.v<0);
+  p.v=1;
+  buffer=0.1;
+  step(1/120);
+  assert(p.v>0);
+  buffer=0;
+  for(let i=0;i<80;i++) step(1/120);
+  assert(p.ground && !p.flapped);
+  for(let i=0;i<5;i++) activateItem("extra");
+  assert.equal(build.hp,80);
+  saveRun();
+  delete save.run.stats.effects;
+  save.run.stats.rareType=5;
+  save.run.items=[0];
+  start(0,true);
+  assert(loot[0].dead && !effects.extra && build.hp===50);
+  for (const difficulty of [0,1,2,3]) {
+    save.mode=difficulty;
+    for (const i of maps.keys()) {
+      start(i);
+      const drops=loot.filter(o=>o.key);
+      assert.equal(drops.length,[5,3,2,1][difficulty]);
+      assert(drops.every(o=>items[o.key] && !exclusions[difficulty]?.includes(o.key)));
+    }
+  }
+  save.mode=3;
+  start(0);
+  p.safe=0;
+  hurt();
+  assert.deepEqual([state,p.hp,p.shield],["play",40,0]);
+  const durations=()=>["magnet","speed","jump","feather","armor"].map(itemValue);
+  assert.deepEqual(durations(),[3,4,4,6,4]);
+  save.upgrades[0]=save.upgrades[1]=3;
+  assert.deepEqual(durations(),[9,10,10,12,10]);
+  console.log("Item simulation passed");
 }

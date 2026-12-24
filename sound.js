@@ -3,7 +3,7 @@ for (const [id, path] of Object.entries(soundFiles)) {
   samples[id] = new Audio(path);
   samples[id].preload = "auto";
 }
-const gain = { purchase: 0.63, start: 1, boss: 0.26, item: 0.32, coin: 0.25, treasure: 0.5, achievement: 0.65 };
+const gain = { bomb: 0.48, purchase: 0.63, start: 1, boss: 0.26, item: 0.32, coin: 0.25, treasure: 0.5, achievement: 0.65 };
 function syncVolume() {
   for (const [id, sample] of Object.entries(samples)) {
     sample.muted = !!save.mute;
@@ -51,6 +51,7 @@ function fx(id) {
   } else synth(id);
 }
 function synth(id) {
+  if (id === "bomb") id = "hit";
   if (id === "select" || id === "launch") {
     const pitch = id === "launch" ? 660 : 494;
     tone(pitch, 0.09, 0.13, "sine", 0, pitch * 1.3);
@@ -95,14 +96,14 @@ function music() {
       track.play().catch(() => {});
     } else {
       track.pause();
-      if (state !== "pause") track.currentTime = 0;
+      if (!["pause","guide","itemDetail"].includes(state)) track.currentTime = 0;
     }
   }
   if (
     !ac ||
     (battle && !track.paused) ||
     (samples.start?.paused === false && samples.start.currentTime < 0.9) ||
-    ["pause", "won", "over", "dying", "revive"].includes(state) ||
+    ["pause", "guide", "itemDetail", "won", "over", "dying", "revive"].includes(state) ||
     ac.currentTime < next
   )
     return;

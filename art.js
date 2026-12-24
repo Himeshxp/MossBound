@@ -303,31 +303,6 @@ function menu() {
     rect((noise(i) * W + t * 7) % W, (noise(i + 6) * H + t * 4) % H, 2, 2, "#ffffafbb");
 }
 function pickup(x, y, type, spinning = false) {
-  if (type === 3) {
-    sprite(
-      [
-        "..kkkkk..",
-        "..kwwwk..",
-        "kkkkkkkkk",
-        "krrrwrrrk",
-        "krrwwwrrk",
-        "krrrwrrrk",
-        "kdddddddk",
-        "kkkkkkkkk",
-      ],
-      x - 9,
-      y - 8,
-      { k: ink, w: cream, r: "#ff5163", d: "#bb3045" },
-      2,
-    );
-    return;
-  }
-  if (type === 4 || type === 5) {
-    disc(R(x), R(y), 10, type === 4 ? "#ac5af5" : "#49ccee");
-    star(x, y, cream, 2);
-    star(x, y, gold);
-    return;
-  }
   if (type === 0) {
     const w = spinning && save.quality && !save.reduceMotion ? R(3 + 2 * Math.sin(t * 6 + x * 0.02)) : 5;
     if (spinning) rect(x - w - 1, y - 7, w * 2 + 2, 14, "#642e42");
@@ -344,10 +319,6 @@ function pickup(x, y, type, spinning = false) {
       { w: cream, c: "#68f7ff", b: "#139bea", d: "#3d56c1" },
       3,
     );
-  } else {
-    disc(x, y, 9, "#ffffff66");
-    star(x, y, gold, 2);
-    star(x, y, cream);
   }
 }
 function drawArrival() {
@@ -522,8 +493,9 @@ function world() {
     if (x * T < scroll + W && (x + n) * T > scroll) drawHazard(hazardPose(m, spike, time));
   }
   for (const o of loot) {
-    if (!o.dead && o.x > scroll - 15 && o.x < scroll + W + 15)
-      pickup(o.x, o.y + (save.reduceMotion || !save.quality ? 0 : Math.sin(time * 4 + o.x) * 2), o.type, true);
+    if (o.dead || o.x <= scroll - 15 || o.x >= scroll + W + 15) continue;
+    if (o.key) itemToken(o);
+    else pickup(o.x, o.y + (save.reduceMotion || !save.quality ? 0 : Math.sin(time * 4 + o.x) * 2), o.type, true);
   }
   for (const e of mobs) if (!e.dead && e.x > scroll - 30 && e.x < scroll + W + 30) monster(e);
   threats();
@@ -554,16 +526,18 @@ function world() {
     }
   }
   drawArrival();
-  if (p.barrier > 0) disc(R(p.x), R(p.y) - 11, 19, "#ffef764f");
+  drawItemEffects();
   if (state === "dying") drawDefeat();
   else if (save.reduceMotion || p.safe <= 0 || Math.floor(time * 15) % 2 || (p.safe <= 1 && p.hp === build.hp)) {
     if (save.reduceMotion && p.safe > 0) ctx.globalAlpha = 0.75;
+    if (effects.cloak) ctx.globalAlpha *= 0.55;
     hero(R(p.x), R(p.y), 1, p.face, Math.abs(p.u) > 10, !p.ground);
     ctx.globalAlpha = 1;
   }
   drawWeapons();
   for (let o of particles) rect(o.x, o.y, 3, 3, o.c);
   ctx.restore();
+  itemOverlay();
   drawStatus();
   if (boss?.victory > 0) victoryBanner();
   weaponStatus();
@@ -657,21 +631,16 @@ function drawStatus() {
   label(clockText(), 401, 15);
   label(modes[runMode()], 462, 15, 1, "#9fe5f5");
   label(points() + " PTS", 433, 29, 1, gold);
-  if (canAirJump() && p.air) star(139, 50, "#8fffff");
-  const timers = [
-    [p.barrier, barrierDuration(), gold],
-    [p.frost, duration(2), "#6beeff"],
-    [p.magnet, duration(1), "#af63ff"],
-  ];
-  timers.forEach(([remaining, total, color], i) => {
-    if (remaining > 0) rect(11, 46 + i * 5, (118 * remaining) / total, 3, color);
-  });
+  if (canAirJump() && p.air) star(139, 40, "#8fffff");
+  itemHud();
   ctx.restore();
 }
 function draw(q) {
   pointer = q;
   if (state === "layout") return editLayout();
-  if (state === "settings") settingsPage();
+  if (state === "guide") itemGuide();
+  else if (state === "itemDetail") itemDetail();
+  else if (state === "settings") settingsPage();
   else if (state === "keyboard") keyboardPage();
   else if (state === "name") nameScreen();
   else if (state === "profile") profile();

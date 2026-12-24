@@ -199,12 +199,12 @@ function scatterRewards(stage, items) {
     stage.land.some(([x,y,w]) => o.y === (y-1)*T && o.x >= (x+1)*T && o.x <= (x+w-1)*T) &&
     !stage.spikes.some(([x,y,w]) => Math.abs(o.y-y*T)<3*T && o.x>(x-1)*T && o.x<(x+w+1)*T) &&
     !stage.land.some(([x,y,w,h]) => o.x>=x*T && o.x<(x+w)*T && o.y>=y*T && o.y<(y+(h||18))*T));
-  for (const star of items.filter(o => o.type === 2 && !o.dead)) {
-    const choices = safe.filter(o => (o.x < stage.flag*T) === (star.x < stage.flag*T));
+  for (const slot of items.filter(o => o.scatter && !o.dead)) {
+    const choices = safe.filter(o => (o.x < stage.flag*T) === (slot.x < stage.flag*T));
     if (!choices.length) continue;
     const coin = choices[Math.floor(random()*choices.length)];
-    [coin.x,star.x] = [star.x,coin.x];
-    [coin.y,star.y] = [star.y,coin.y];
+    [coin.x,slot.x] = [slot.x,coin.x];
+    [coin.y,slot.y] = [slot.y,coin.y];
     safe.splice(safe.indexOf(coin),1);
   }
   for (const coin of safe) {

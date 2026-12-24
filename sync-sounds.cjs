@@ -1,7 +1,7 @@
 // Files named jump.mp3, game-start-123.wav, etc. override the matching synth.
 const fs = require("node:fs");
 const supported =
-  /^(?:game[-_ ])?(start|purchase|coin|boss|item|treasure|achievement|jump|hit|stomp|win|bell|crack|down|swing|arrow|pistol|sniper)(?:[-_ ].*)?\.(mp3|mpeg|wav|ogg|m4a)$/i;
+  /^(?:game[-_ ])?(bomb|start|purchase|coin|boss|item|treasure|achievement|jump|hit|stomp|win|bell|crack|down|swing|arrow|pistol|sniper)(?:[-_ ].*)?\.(mp3|mpeg|wav|ogg|m4a)$/i;
 const files = {};
 for (const name of fs.readdirSync("sound_effects").sort()) {
   const key = name.match(supported)?.[1].toLowerCase()

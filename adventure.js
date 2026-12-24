@@ -56,7 +56,6 @@ function warden(d, last, held) {
   if (!b.active) {
     b.active = true;
     raid = null;
-    p.barrier = Math.min(p.barrier, 2);
     // The opening hint is drawn separately so checkpoint messages cannot replace it.
   }
   p.x = clamp(p.x,b.left,b.right);
@@ -71,11 +70,11 @@ function warden(d, last, held) {
     b.wind = 1.15 - mode*0.09 - (phase-1)*0.06 - pressure;
     b.rest = b.wind + (b.pattern==="sweep" ? 0.94 : b.pattern==="dive" ? 1.32 : 1.06) - mode*0.045;
     b.from = b.x;
-    b.to = clamp(p.x,b.left+56,b.right-56);
+    b.to = clamp(effects.cloak ? b.x : p.x,b.left+56,b.right-56);
     b.phase = phase;
   }
   const age = b.clock, sweep = b.pattern==="sweep";
-  if (age < b.wind*0.55) b.to = clamp(p.x,b.left+56,b.right-56);
+  if (age < b.wind*0.55) b.to = clamp(effects.cloak ? b.x : p.x,b.left+56,b.right-56);
   const f = clamp((age-b.wind)/(b.rest-b.wind),0,1);
   if (age < b.rest) {
     b.x = b.from+(b.to-b.from)*f*f*(3-2*f);
@@ -123,7 +122,8 @@ function warden(d, last, held) {
 function combat(d, last, held) {
   fightMobs(d, last, held);
   if (state !== "play") return;
-  warden(d, last, held);
+  warden(effects.freeze ? d*(1-limits.bossSlow/100) : d, last, held);
+  if (effects.freeze) return;
   for (const o of shots) {
     o.x += o.v * d;
     o.life -= d;
