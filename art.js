@@ -1,4 +1,4 @@
-const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!?/.&";
+const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!?/.&i";
 const glyphs = [
   "0e11111f111111",
   "1e11111e11111e",
@@ -42,6 +42,7 @@ const glyphs = [
   "01010204081010",
   "00000000000606",
   "0c12140c151209",
+  "04000c0404040e",
 ];
 // Precompute the bitmap font so HUD updates do not parse hex per pixel row.
 const fontRows = glyphs.map(glyph =>
@@ -121,7 +122,7 @@ function priceFace(amount, x, y, w, hot) {
 }
 
 function purchaseEffects() {
-  if (!purchaseFlash) return;
+  if (!purchaseFlash || save.reduceMotion) return;
   const { x, y, start, screen } = purchaseFlash;
   const age = (t - start) / 0.55;
   if (age >= 1 || state !== screen) {
@@ -298,7 +299,7 @@ function menu() {
   button(save.player, 437, 264, 178, () => (state = "profile"));
   panel(392, 284, 90, 17, ink);
   label("PROFILE", 437, 289);
-  for (let i = 0; i < 36; i++)
+  for (let i = 0; i < (save.reduceMotion ? 0 : save.quality*18); i++)
     rect((noise(i) * W + t * 7) % W, (noise(i + 6) * H + t * 4) % H, 2, 2, "#ffffafbb");
 }
 function pickup(x, y, type, spinning = false) {
@@ -328,12 +329,14 @@ function pickup(x, y, type, spinning = false) {
     return;
   }
   if (type === 0) {
-    const w = spinning ? R(3 + 2 * Math.sin(t * 6 + x * 0.02)) : 5;
+    const w = spinning && save.quality && !save.reduceMotion ? R(3 + 2 * Math.sin(t * 6 + x * 0.02)) : 5;
+    if (spinning) rect(x - w - 1, y - 7, w * 2 + 2, 14, "#642e42");
     rect(x - w, y - 6, w * 2, 12, "#a04a26");
     rect(x - w, y - 6, w * 2, 10, gold);
     rect(x - w + 1, y - 5, 2, 7, cream);
     rect(x + 1, y - 3, 1, 6, "#de7a21");
-  } else if (type === 1)
+  } else if (type === 1) {
+    if (spinning) disc(x, y, 10, "#18205bbd");
     sprite(
       ["..ww..", ".wccw.", "wcbbbw", ".cbbd.", "..dd.."],
       x - 9,
@@ -341,14 +344,14 @@ function pickup(x, y, type, spinning = false) {
       { w: cream, c: "#68f7ff", b: "#139bea", d: "#3d56c1" },
       3,
     );
-  else {
+  } else {
     disc(x, y, 9, "#ffffff66");
     star(x, y, gold, 2);
     star(x, y, cream);
   }
 }
 function drawArrival() {
-  if (!arrival || state !== "play") return;
+  if (!arrival || state !== "play" || save.reduceMotion || !save.quality) return;
   const age = t - arrival.at;
   if (age >= 0.64) return;
   const u = age / 0.64, out = 1 - (1 - u) ** 3;
@@ -357,7 +360,7 @@ function drawArrival() {
   ctx.save();
   ctx.globalAlpha = 1 - u;
   // An expanding halo breaks into alternating stars and rising motes.
-  for (let i = 0; i < 32; i++) {
+  for (let i = 0; i < 32; i += 3-save.quality) {
     const a = i * Math.PI / 16 + u * 0.7;
     const r = 8 + out * (i % 4 ? 22 : 34);
     const dx = R(Math.cos(a) * r), dy = R(Math.sin(a) * r * 0.72);
@@ -370,18 +373,88 @@ function drawArrival() {
   }
   ctx.restore();
 }
+function drawLift(b) {
+  const x = R(b.x), y = R(b.y), w = b.w;
+  rect(x + 2, y + 2, w - 4, 8, "#453456");
+  rect(x, y, w, 5, "#d57937");
+  rect(x, y, w, 2, "#fff3a2");
+  for (const edge of [x + 2, x + w - 8]) {
+    rect(edge, y, 6, 8, gold);
+    rect(edge + 2, y + 3, 2, 2, "#814231");
+    rect(edge, y + 8, 6, 2, "#6afaff");
+  }
+  for (let i = 12; i < w - 10; i += 6) rect(x + i, y + 6, 3, 2, "#9582aa");
+  for (const side of [-1, 1])
+    for (let i = 0; i < 3; i++) {
+      const dx = b.dx ? side * (5 - i) : side * i;
+      rect(x + w / 2 + dx - 1, y + (b.dx ? 6 : 4) + i, 2, 2, "#91ffff");
+      if (b.dx) rect(x + w / 2 + dx - 1, y + 6 - i, 2, 2, "#91ffff");
+    }
+}
+
+// Two-pixel sprites share a dark rim and hot highlights across palettes.
+const hazardArt = {
+  desert: ["#0ec987","#086453","#aeff72",
+    "....rr...","...khhk..","...khak.r","rk.khak.k","khkkhakak","kaakhadak","kddkhadkk",".kkkhak..","...khak..","..kadddk."],
+  horror: ["#64efff","#6c48cc","#e1ffff",
+    "...hhh...","..haaah..",".haaaaah.",".akaaaka.",".akkkkka.",".adrkrda.",".aakkkaa.","kadadadak",".add.dda.","..d...d.."],
+  moon: ["#b591b6","#673855","#ffdc87",
+    "...hhh...",".hhaaahh.","hhaaardah","hhaddhrdh","haadhddah","haahraddh","hdrhddadh",".hdddddh.","..hhhhh..","........."],
+  ember: ["#ff711c","#bb1746","#fff184",
+    "....h....","....a....","...ha..a.","..ahaa.a.",".aahhaaa.",".aahhhaa.","daahhhaad","dahhhhaad",".daaaaad.","..ddddd.."],
+  rune: ["#e771ff","#7826be","#fff7da",
+    "....h....","...hah...","..hakad..",".hakrkad.","hakrhrkad",".dakrkad.","..dakdd..","...dad...","....d....","........."],
+  festival: ["#ff3454","#a71b56","#fff78e",
+    "...kkk...","..hkkkh..",".kaaaaak.","kahhahhak","kakakakak","kahahahak",".kaaaaak.","..kkkkk..","...hhh...","...rar..."],
+  ice: ["#36ccff","#3461d5","#eeffff",
+    ".....h...","....hh...","..h.ha...","..h.ha.h.",".hh.hahh.",".hahhaah.","dhahahad.","dhaaahad.","daaaadadd","ddddddddd"],
+  lava: ["#ff5218","#6c2546","#ffef5b",
+    "..h......",".....a...","...a.....","..aaa..h.",".ahhaaa..","kahhahhak","kaahahhak","kdhaaaadk","kddahaddk","kkddaddkk"],
+  marsh: ["#de4488","#762557","#e6ff76",
+    ".h.....h.","ahh...hha","aahh.hhaa","dahhhhhad","daakkkaad",".daaaaad.","..ddddd..","h...a...h",".hhadahh.","..ddddd.."],
+  forge: ["#b5c9d8","#586182","#ffffff",
+    "....hh...","hh.hha.h.","ahhaaahhh",".haakaa..","haakrkaah","..aakaaa.", "aaaaaaaad",".a.aad.dd","...dd....","........."],
+  aurora: ["#51ffda","#4050c0","#fffccc",
+    ".....hh..","....hh...","...hh....","..hhhhh..","....hh...","...hh....","..hh.....",".aaaaaaa.","kddhhdddk","kaaaaaaak"],
+  crown: ["#ffae28","#b74239","#fff6af",
+    "....h....","h..hhh..h","hh.hah.hh","haahhhaah","haaaaaaah","daakrkaad",".daaraad.",".daaaaad.",".hhhhhhh.",".ddddddd."]
+};
+function drawHazard({kind, x, y, count}) {
+  if (kind === "thorn") {
+    for (let i = 0; i < count * 2; i++) {
+      const cx = x - count * 9 + i * 9 + 4;
+      for (let j = 0; j < 5; j++) {
+        const top = y - 5 + j * 3;
+        rect(cx - j - 1, top - 1, 2 * j + 3, 4, "#620e43");
+        rect(cx - j, top, 2 * j + 1, 3, "#ff184d");
+        rect(cx - j, top, j + 1, 3, j < 2 ? cream : "#ff9266");
+      }
+    }
+    return;
+  }
+  const [a,d,h,...rows] = hazardArt[kind];
+  for (let i = 0; i < count; i++) {
+    const cx = x + (i - (count - 1) / 2) * T;
+    if (kind === "moon") disc(cx, y, 12, "#ff794744");
+    if (kind === "horror" || kind === "aurora") disc(cx, y, 13, a + "35");
+    sprite(rows, cx - 9, y - 10, {a,d,h,k:"#321535",r:"#ff2852"}, 2);
+  }
+}
 function paintTerrain(b) {
   if (!b.thin) {
+    ctx.save();
+    ctx.globalAlpha = 0.48;
     for (let j = 1; j < b.w / T; j++) {
       let x = b.x + j * T,
         n = noise(x);
       if (m.biome) {
-        if (j % 2 && b.y < 270) trailProp(m.biome, x, b.y, n);
+        if (m.biome !== "desert" && j % 2 && b.y < 270) trailProp(m.biome, x, b.y, n);
         continue;
       }
       if (n > 0.8 && b.y < 270) pine(x, b.y, 42 + n * 52, "#145154", "#247457");
       if (n < 0.52 && b.y < 270) flower(x, b.y, n < 0.26 ? cream : "#ff8c46");
     }
+    ctx.restore();
     if (b.h === 72) {
       rect(b.x, b.y, b.w, 126, "#1c2339");
       for (let j = 10; j < b.w; j += 36) {
@@ -394,17 +467,33 @@ function paintTerrain(b) {
   if (m.bridges.includes(b.a / T)) bridge(b);
   else grass(b.x, b.y, b.w, Math.min(b.h, H - b.y + 4), b.thin, theme);
 }
+let stillSky;
 function world() {
   let scroll = R(cam);
   if (outside) vaultArt();
-  else if (m.biome) skyline(m.biome, scroll);
+  else if (save.quality === 0 || save.reduceMotion) {
+    const key = m.biome ?? theme;
+    if (stillSky?.key !== key) {
+      const canvas = document.createElement("canvas");
+      canvas.width = W;
+      canvas.height = H;
+      const screen = ctx;
+      ctx = canvas.getContext("2d");
+      if (m.biome) skyline(m.biome,0);
+      else sky(0,theme);
+      ctx = screen;
+      stillSky = {key,canvas};
+    }
+    ctx.drawImage(stillSky.canvas,0,0);
+  } else if (m.biome) skyline(m.biome, scroll);
   else sky(scroll, theme);
   atmosphere(scroll);
+  rect(0, 0, W, H, save.contrast ? "#07102fb0" : "#0c163b55");
   ctx.save();
   ctx.translate(-scroll, 0);
   for (let b of blocks) {
     if (b.x > scroll + W || b.x + b.w < scroll) continue;
-    if (b.lift) paintTerrain(b);
+    if (b.lift) drawLift(b);
     else {
       // Bake static platforms with their foliage once as they enter view.
       if (!b.tile) {
@@ -420,25 +509,21 @@ function world() {
       }
       ctx.drawImage(b.tile, b.x - 40, b.y - 104);
     }
-    if (b.lift) for (let j = 6; j < 70; j += 14) rect(b.x + j, b.y + 5, 5, 3, gold);
   }
   props();
-  for (let tile of m.mills) {
+  ctx.save();
+  ctx.globalAlpha = 0.55;
+  if (save.quality && !save.reduceMotion) for (let tile of m.mills) {
     if (Math.abs(tile * T - scroll - W / 2) < W / 2 + 60) mill(tile * T, floorAt(tile) * T);
   }
-  for (let [x, y, n] of m.spikes) {
-    if (x * T >= scroll + W || (x + n) * T <= scroll) continue;
-    for (let i = 0; i < n * 2; i++)
-      for (let j = 0; j < 5; j++) {
-        let a = x * T + i * 9 + 4 - j,
-          b = y * T - 15 + 3 * j;
-        rect(a, b, j * 2 + 1, 3, "#b12c48");
-        rect(a, b, j + 1, 3, "#ff8364");
-      }
+  ctx.restore();
+  for (const spike of m.spikes) {
+    const [x, , n] = spike;
+    if (x * T < scroll + W && (x + n) * T > scroll) drawHazard(hazardPose(m, spike, time));
   }
   for (const o of loot) {
     if (!o.dead && o.x > scroll - 15 && o.x < scroll + W + 15)
-      pickup(o.x, o.y + Math.sin(time * 4 + o.x) * 2, o.type, true);
+      pickup(o.x, o.y + (save.reduceMotion || !save.quality ? 0 : Math.sin(time * 4 + o.x) * 2), o.type, true);
   }
   for (const e of mobs) if (!e.dead && e.x > scroll - 30 && e.x < scroll + W + 30) monster(e);
   threats();
@@ -471,56 +556,61 @@ function world() {
   drawArrival();
   if (p.barrier > 0) disc(R(p.x), R(p.y) - 11, 19, "#ffef764f");
   if (state === "dying") drawDefeat();
-  else if (p.safe <= 0 || Math.floor(time * 15) % 2 || (p.safe <= 1 && p.hp === build.hp))
+  else if (save.reduceMotion || p.safe <= 0 || Math.floor(time * 15) % 2 || (p.safe <= 1 && p.hp === build.hp)) {
+    if (save.reduceMotion && p.safe > 0) ctx.globalAlpha = 0.75;
     hero(R(p.x), R(p.y), 1, p.face, Math.abs(p.u) > 10, !p.ground);
+    ctx.globalAlpha = 1;
+  }
   drawWeapons();
   for (let o of particles) rect(o.x, o.y, 3, 3, o.c);
   ctx.restore();
   drawStatus();
+  if (boss?.victory > 0) victoryBanner();
   weaponStatus();
   if (boss?.active && boss.hp) {
     panel(183, 43, 210, 20, ink);
-    label("WARDEN   " + boss.hp + " / " + boss.maxHP + " HP", 288, 46, 1, gold);
+    label(boss.name + "   " + boss.hp + " / " + boss.maxHP + " HP", 288, 46, 1, gold);
     rect(193, 56, 190, 4, "#563245");
     rect(193, 56, (190 * boss.hp) / boss.maxHP, 4, "#ff6552");
   }
-  const tip = nearby()
-    ? outside
-      ? "E   OPEN CHEST"
-      : "E   ENTER SECRET ROOM"
-    : outside
-      ? "E AT THE DOOR TO RETURN"
-      : noticeTime > 0
-        ? notice
-        : level === 1 && p.x < 240
-          ? "PRESS JUMP AGAIN IN AIR"
-          : "";
   if (state === "dying") return;
-  if (!touchUI && !tip && save.weapon !== null && !outside && time < 4 && p.x < 220) {
-    hudPlate(183, 293, 210, 21);
-    label("LEFT CLICK   ATTACK AT YOUR HEIGHT", 288, 300, 1, gold);
-  } else if (tip) {
-    const width = tip.length * 6 + 22;
-    hudPlate(288 - width / 2, touchUI ? 65 : 293, width, 21);
-    label(tip, 288, touchUI ? 72 : 300, 1, gold);
-  } else if (!touchUI && !outside && level === 0 && p.x < 220 && time < 6) {
-    ctx.save();
-    ctx.globalAlpha = Math.min(1, 6 - time);
-    for (const [key, verb, x, w] of [
-      ["A/D", "MOVE", 15, 27],
-      ["SPACE", "JUMP", 81, 39],
-      ["SHIFT", "RUN", 159, 39],
-    ]) {
-      panel(x, 271, w, 17, cream);
-      label(key, x + w / 2, 276, 1, ink);
-      label(verb, x + w + 17, 276);
+  if (boss?.active && boss.hp && boss.cycle === 0) {
+    const y = touchUI ? 65 : 272;
+    hudPlate(181,y,214,34);
+    label("AFTER THE BOSS LANDS",288,y+6,1,cream);
+    label("JUMP ON THE GLOWING PLUS",288,y+19,1,gold);
+    return;
+  }
+  const use = controlHint("use");
+  let tip = noticeTime > 0 ? notice : "";
+  if (nearby()) tip = use + (outside ? "   OPEN CHEST" : "   ENTER SECRET ROOM");
+  else if (outside) tip = use + " AT THE DOOR TO RETURN";
+  else if (save.tips && !tip && p.x < 240) {
+    if (level === 1) tip = controlHint("jump")+" AGAIN IN AIR";
+    else if (save.weapon !== null && time < 4)
+      tip = controlHint("fire")+(inputType==="keyboard" ? " OR CLICK" : "")+"   ATTACK AT YOUR HEIGHT";
+    else if (level === 0 && time < 6) {
+      const move = inputType==="pad" ? "STICK / D PAD" : controlHint("left")+"/"+controlHint("right");
+      tip = touchUI ? "HOLD ARROWS TO RUN   TAP JUMP TO LEAP" :
+        move+" MOVE   "+controlHint("jump")+" JUMP   "+controlHint("run")+" RUN";
     }
-    ctx.restore();
+  }
+  if (tip && !(touchUI && boss?.active)) {
+    const width = tip.length*6+22, y = touchUI ? 68 : 293;
+    hudPlate(288-width/2,y,width,21);
+    label(tip,288,y+7,1,gold);
   }
 }
 function drawDefeat() {
   const q = Math.min(1, elapsed / 0.84);
   const floor = Math.min(311, p.y);
+  if (save.reduceMotion) {
+    ctx.save();
+    ctx.globalAlpha = 1-q;
+    hero(R(p.x),R(floor),1,p.face,false,false);
+    ctx.restore();
+    return;
+  }
   ctx.save();
   ctx.translate(R(p.x - 10 * p.face * q), R(floor - 12 + q * 6 - Math.sin(Math.PI * q) * 29));
   ctx.rotate((-p.face * q * Math.PI) / 2);
@@ -552,7 +642,7 @@ function drawStatus() {
   pickup(164, 33, 1);
   label(shards + "/3", 187, 30);
   hudPlate(216, 8, 144, 35);
-  label(level + 1 + "  " + m.name.toUpperCase(), 288, 14);
+  label(stageNumber() + "  " + m.name.toUpperCase(), 288, 14);
   const start = 226,
     width = 124;
   rect(start, 32, width, 4, "#45647d");
@@ -565,9 +655,9 @@ function drawStatus() {
   rect(start + width - 2, 30, 2, 8, cream);
   hudPlate(370, 8, 126, 35);
   label(clockText(), 401, 15);
-  label(modes[mode], 462, 15, 1, "#9fe5f5");
+  label(modes[runMode()], 462, 15, 1, "#9fe5f5");
   label(points() + " PTS", 433, 29, 1, gold);
-  if (save.open && p.air) star(139, 50, "#8fffff");
+  if (canAirJump() && p.air) star(139, 50, "#8fffff");
   const timers = [
     [p.barrier, barrierDuration(), gold],
     [p.frost, duration(2), "#6beeff"],
@@ -580,16 +670,21 @@ function drawStatus() {
 }
 function draw(q) {
   pointer = q;
-  if (state === "name") nameScreen();
+  if (state === "layout") return editLayout();
+  if (state === "settings") settingsPage();
+  else if (state === "keyboard") keyboardPage();
+  else if (state === "name") nameScreen();
   else if (state === "profile") profile();
+  else if (testing && state === "debug") debugMenu();
   else if (testing && state === "reset") resetScreen();
   else if (state === "training") training();
+  else if (state === "tune") tune();
   else if (state === "armory") armory();
   else if (state === "shop") shop();
   else if (["modes", "info"].includes(state)) difficulty();
   else if (state === "levels") worldMap();
   else {
-    if (state === "menu" || (["settings", "help"].includes(state) && back === "menu")) menu();
+    if (state === "menu") menu();
     else world();
     if (!["menu", "play", "dying"].includes(state)) {
       buttons = [];
@@ -599,7 +694,7 @@ function draw(q) {
     }
   }
   purchaseEffects();
-  if (state === "play" && arrival && !arrival.revived && t - arrival.at < 0.2) {
+  if (!save.reduceMotion && state === "play" && arrival && !arrival.revived && t - arrival.at < 0.2) {
     const w = W / 2 * (1 - (t - arrival.at) / 0.2) ** 3;
     rect(0, 0, w, H, ink);
     rect(W - w, 0, w, H, ink);

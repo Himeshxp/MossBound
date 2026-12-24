@@ -1,5 +1,6 @@
 # Installed dependencies
 node_modules/
+/kenney_*.zip
 
 # Generated browser test screenshots and local captures
 /*.png

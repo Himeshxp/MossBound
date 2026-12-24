@@ -1,4 +1,17 @@
-const modes = ["EASY", "MEDIUM", "HARD", "HARDCORE"];
+const modes = ["EASY", "MEDIUM", "HARD", "HARDCORE", "ENDLESS"];
+const ENDLESS = 4;
+const runMode = () => stats.endless ? ENDLESS : mode;
+const stageNumber = () => stats.endless ? stats.depth : (stats.slot ?? level) + 1;
+function nextMap() {
+  if (stats.seed != null && stats.endless) {
+    const cycle = Math.floor(stats.depth / 12);
+    return routeOrder(stats.seed, 0, true, cycle)[stats.depth % 12];
+  }
+  if (!stats.endless) return stats.order?.[stats.slot + 1] ?? level + 1;
+  // Keep every third stop on a map with a full arena. Alternate the two finales.
+  const slot = stats.depth % 12;
+  return slot === 11 && stats.depth % 24 === 11 ? 12 : slot;
+}
 let mode = 1,
   raid,
   raidAt,
@@ -19,13 +32,13 @@ function waitingForResults() {
 }
 // Max HP, shield, running pixels per second, full jump height in pixels.
 const baseStats = {
-  0: [50, 30, 241, 63],
-  3: [70, 15, 244, 62],
-  4: [35, 40, 255, 66],
-  5: [85, 25, 214, 60],
-  6: [30, 45, 233, 69],
-  7: [60, 25, 238, 67],
-  8: [55, 20, 252, 70],
+  0: [50, 30, 217, 63],
+  3: [70, 15, 220, 62],
+  4: [35, 40, 230, 66],
+  5: [85, 25, 193, 60],
+  6: [30, 45, 210, 69],
+  7: [60, 25, 214, 67],
+  8: [55, 20, 227, 70],
 };
 const statNames = ["HP", "SHIELD", "SPEED", "JUMP"];
 const boosts = [10, 5, 8, 3];
@@ -80,14 +93,16 @@ function saveRun() {
 }
 function completeStage() {
   stats.clears++;
-  save["best" + level] = Math.max(save["best" + level] || 0, shards);
-  const stagePoints = score * 10 + shards * 250;
-  if (stagePoints >= (save["high" + level] || 0)) {
-    save.stageNames[level] = stats.player;
-    save["high" + level] = stagePoints;
+  if (!stats.endless) {
+    save["best" + level] = Math.max(save["best" + level] || 0, shards);
+    const stagePoints = score * 10 + shards * 250;
+    if (stagePoints >= (save["high" + level] || 0)) {
+      save.stageNames[level] = stats.player;
+      save["high" + level] = stagePoints;
+    }
+    save.open = Math.max(save.open, Math.min(stageNumber(), maps.length - 1));
+    if (stageNumber() === maps.length) return finish(true);
   }
-  save.open = Math.max(save.open, Math.min(level + 1, maps.length - 1));
-  if (level === maps.length - 1) return finish(true);
   state = "between";
   elapsed = 0;
   fx("achievement");
@@ -95,7 +110,8 @@ function completeStage() {
   if (mode === 0) p.hp = Math.min(build.hp, p.hp + 15);
   save.run =
     mode < 2
-      ? { mode, level: level + 1, hero: save.hero, hp: p.hp, shield: p.shield, stats: { ...stats } }
+      ? { mode, level: nextMap(), hero: save.hero, hp: p.hp, shield: p.shield,
+          stats: stats.endless ? { ...stats, depth: stats.depth+1 } : { ...stats, slot: stageNumber() } }
       : null;
   persist();
 }
@@ -141,17 +157,19 @@ function revivePrompt() {
 function finish(win) {
   state = win ? "won" : "over";
   save.run = null;
+  originStage = 0;
+  save.level = 0;
   stats.points = points();
-  if (stats.points >= (save.records[mode] || 0)) {
-    save.records[mode] = stats.points;
-    save.recordNames[mode] = stats.player;
+  if (stats.points >= (save.records[runMode()] || 0)) {
+    save.records[runMode()] = stats.points;
+    save.recordNames[runMode()] = stats.player;
   }
   save.scores.unshift({
     player: stats.player,
     kills: stats.kills,
     points: stats.points,
-    mode: modes[mode],
-    stage: level + 1,
+    mode: modes[runMode()],
+    stage: stageNumber(),
     hero: heroes[save.hero][0],
     skin: skins[save.skin][0],
     won: win,
@@ -165,7 +183,7 @@ function finish(win) {
 function progress(d) {
   if (launchAt >= 0 && t - launchAt >= 0.25) {
     launchAt = -1;
-    start(originStage);
+    start(save.mode === ENDLESS ? 0 : originStage);
     return;
   }
   if (state === "play") {
@@ -180,7 +198,7 @@ function progress(d) {
     }
     return;
   }
-  if (state === "between" && elapsed >= 1.65) start(level + 1, false, true);
+  if (state === "between" && elapsed >= 1.65) start(nextMap(), false, true);
   if (!["won", "over"].includes(state)) return;
   const count = Math.min(5, Math.floor(elapsed / rowTime));
   if (count > reveal) {
@@ -200,7 +218,7 @@ function airAttack(d) {
     return;
   }
   if (time > raidAt && !raid && p.x > 210 && p.y < 265) {
-    raid = { x: clamp(p.x + p.u * 0.63, cam + 24, cam + W - 24), y: 0, wait: [0, 1.4, 1, 0.8][mode] };
+    raid = { x: clamp(p.x + p.u * 0.63, cam + 24, cam + W - 24), y: 0, wait: [0, 1.3, 1.05, 0.9][mode] };
     raidAt = time + [0, 14, 8, 5][mode] + Math.random() * 4;
   }
   if (!raid) return;
@@ -226,10 +244,10 @@ function drawRaid() {
   if (!raid || outside) return;
   const { x, y, wait } = raid;
   if (wait > 0) {
-    rect(x - 8, 38, 16, 265, "#ff463640");
-    panel(x - 8, 48, 16, 16, "#a72537");
-    label("!", x, 52, 1, cream);
-    for (let j = 0; j < 8; j++) rect(x - 1, 72 + j * 31, 2, 12, "#ffbc82");
+    const mark = Math.max(54, R(p.y) - 44);
+    disc(R(p.x), mark, 10, ink);
+    disc(R(p.x), mark, 8, wait < 0.35 ? "#ec294a" : "#bc481c");
+    label("!", R(p.x), mark - 7, 2, cream);
   } else {
     for (let i = 0; i < 7; i++) rect(x - 6 + i, y - 4 * i, 13 - 2 * i, 6, i > 2 ? "#ffad42" : "#ed4239");
     disc(R(x), R(y), 6, ink);
@@ -241,17 +259,18 @@ let arrival, selectedAt = -1, launchAt = -1;
 function selectMode(i) {
   save.mode = i;
   selectedAt = t;
-  focusIndex = 4;
+  focusIndex = modes.length;
   fx("select");
 }
 function launchRun() {
   if (launchAt >= 0) return;
+  preferFullscreen();
   launchAt = t;
   fx("launch");
 }
 // Animate the face only, keeping the button's hit area stationary.
 function pulseButton(age, x, y, width, drawButton) {
-  if (age < 0 || age >= 0.29) return drawButton();
+  if (save.reduceMotion || age < 0 || age >= 0.29) return drawButton();
   const u = age / 0.29;
   const pop = Math.sin(u * Math.PI) * (0.12 - 0.19 * Math.exp(-u * 8));
   ctx.save();
@@ -313,7 +332,7 @@ function difficulty() {
       "HARD   32 DAMAGE   NO FLAGS OR SAVES",
       "HARDCORE   ONE HIT KILLS   NO FLAGS OR SAVES",
       "REVIVES START AT 100 COINS AND COST MORE EACH TIME.",
-      "STOMPS   BASIC 2   GUNNER 4   ARMORED 5   BOSS 15-18",
+      "STOMP THE GLOWING CORE AFTER A BOSS LANDS",
       "GOLD STARS GIVE A BRIEF BARRIER. NO SHIELD REFILL.",
       "STAGE REPAIR   EASY 16 SH AND 15 HP   MED 10 SH   HARD 8 SH",
       "DODGE RED AIR STRIKES ON MEDIUM AND ABOVE.",
@@ -323,10 +342,11 @@ function difficulty() {
     return;
   }
   const fights = bossStages[save.mode].filter(i => i >= originStage).length;
-  label(save.player + "   START AT " + maps[originStage].name.toUpperCase(), 214, 71);
-  label(fights + (fights === 1 ? " BOSS" : " BOSSES"), 424, 71, 1, gold);
+  if (save.mode === ENDLESS) label("START AT FERN FALLS    BOSS EVERY 3 STAGES", 288, 68, 1, gold);
+  else label(save.player + "   START AT " + maps[originStage].name.toUpperCase(), 214, 71);
+  if (save.mode !== ENDLESS) label(fights + (fights === 1 ? " BOSS" : " BOSSES"), 424, 71, 1, gold);
   modes.forEach((name, i) => {
-    const y = 106 + i * 41;
+    const y = 96 + i * 35;
     pulseButton(save.mode === i ? t - selectedAt : -1, 178, y, 154, () =>
       button(name, 178, y, 154, () => selectMode(i), save.mode === i),
     );
@@ -336,21 +356,25 @@ function difficulty() {
         "20 DMG   FLAGS   RAIDS",
         "32 DMG   NO FLAGS",
         "ONE HIT    NO FLAGS",
+        "EASY AND MEDIUM   BOSS EVERY 3",
       ][i],
       378,
       y - 9,
       1,
       cream,
     );
-    label(["1X", "1.25X", "1.5X", "2X"][i] + "   BEST " + (save.records[i] || 0), 378, y + 4, 1, gold);
+    label(["1X", "1.25X", "1.5X", "2X", "LOOP"][i] + "   BEST " + (save.records[i] || 0), 378, y + 4, 1, gold);
   });
+  label(["FIXED TRAILS   MIXED LOOT", "MIXED TRAILS AND MOBS", "SHUFFLED MAPS AND HAZARDS",
+    "FULL REMIX   ONE HIT", "NEW ROUTES EVERY LOOP"][save.mode], 288, 308, 1, "#9beaff");
   const age = launchAt < 0 ? -1 : t - launchAt;
   pulseButton(age, 320, 273, 142, () => button("PLAY", 320, 273, 142, launchRun, true, true));
   button("BACK", 158, 273, 132, () => (state = "menu"));
-  button("I", 463, 273, 42, () => (state = "info"));
+  button("i", 463, 273, 42, () => (state = "info"));
   label("RULES", 419, 269);
   if (age >= 0) {
     buttons = [];
+    if (save.reduceMotion) return;
     const w = W / 2 * clamp((age - 0.09) / 0.16, 0, 1) ** 2;
     rect(0, 0, w, H, ink);
     rect(W - w, 0, w, H, ink);
@@ -479,9 +503,9 @@ function results() {
   rect(0, 0, W, H, "#081124ad");
   if (state === "between") {
     panel(113, 103, 350, 112, ink);
-    label("STAGE " + (level + 1) + " CLEAR", 288, 120, 2, gold);
-    label(!level ? "DOUBLE JUMP UNLOCKED" : score + " COINS   " + shards + "/3 GEMS", 288, 149);
-    label("NEXT   " + maps[level + 1].name.toUpperCase(), 288, 177, 2, cream);
+    label("STAGE " + stageNumber() + " CLEAR", 288, 120, 2, gold);
+    label(stageNumber() === 1 ? "DOUBLE JUMP UNLOCKED" : score + " COINS   " + shards + "/3 GEMS", 288, 149);
+    label("NEXT   " + maps[nextMap()].name.toUpperCase(), 288, 177, 2, cream);
     rect(134, 201, 308 * Math.min(1, elapsed / 1.65), 3, gold);
     return;
   }
@@ -490,7 +514,7 @@ function results() {
   rect(134, 75, 308, 1, "#395269");
   for (const x of [128, 448]) star(x, 46, gold);
   label(state === "won" ? "JOURNEY COMPLETE" : "GAME OVER", 288, 38, 2, gold);
-  label(stats.player + "   " + modes[mode] + "   STAGE " + (level + 1) + " / 13", 288, 64);
+  label(stats.player + "   " + modes[runMode()] + "   STAGE " + stageNumber() + (stats.endless ? "" : " / 13"), 288, 64);
   const rows = [
     ["TIME", clockText()],
     ["STAGES", stats.clears],
@@ -509,10 +533,10 @@ function results() {
   });
   if (reveal === 5) {
     label(Math.floor(stats.points * (1 - (1 - tally / 36) ** 2)) + " PTS", 288, 178, 2, gold);
-    label("BEST " + save.records[mode] + "   " + save.recordNames[mode], 288, 201);
+    label("BEST " + save.records[runMode()] + "   " + save.recordNames[runMode()], 288, 201);
   }
   if (waitingForResults()) return;
-  button("RETRY", 215, 238, 126, () => start(stats.origin), true);
+  button("NEW RUN", 215, 238, 126, () => start(0), true);
   button("SHOP", 361, 238, 126, () => (state = "shop"));
   button("MENU", 288, 279, 126, () => (state = "menu"));
 }
@@ -581,9 +605,9 @@ function profile() {
   label(Math.max(...scores), 313, 109, 2, gold);
   label(save.totalKills, 437, 109, 2, "#75eaff");
   modes.forEach((name, i) => {
-    label(name, 297, 160 + i * 20);
-    label(save.recordNames[i] || "-", 385, 160 + i * 20, 1, "#97c7df");
-    label(scores[i], 472, 160 + i * 20, 1, gold);
+    label(name, 297, 155 + i * 19);
+    label(save.recordNames[i] || "-", 385, 155 + i * 19, 1, "#97c7df");
+    label(scores[i], 472, 155 + i * 19, 1, gold);
   });
   button("EDIT NAME", 178, 267, 172, editName, true);
   button("BACK", 396, 267, 172, () => (state = "menu"));

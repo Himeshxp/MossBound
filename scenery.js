@@ -211,14 +211,13 @@ function grass(x, y, w, h, thin = false, theme = 0) {
     ["#d46036", "#ffcc69", "#9c3d49", "#ff8436", "#ffe396"],
     ["#4974ad", "#a2ebef", "#345186", "#67bbc6", "#ccffff"],
   ][theme];
-  rect(x, y, w, h, ink);
-  rect(x + 2, y + 3, w - 4, h - 5, colors?.[3] ?? "#423651");
+  rect(x, y, w, h, colors?.[3] ?? "#423651");
   for (let j = 0; j < h - 14; j += 10)
     for (let i = 3; i < w - 9; i += 12) {
       let a = noise(i + j * 19 + x),
         b = x + i,
         c = y + 10 + j;
-      rect(b, c, 9, 7, colors ? (a > 0.6 ? "#ffffff15" : "#160a292e") : a > 0.6 ? "#554260" : "#342f4b");
+      rect(b, c, 9, Math.min(7, h - j - 10), colors ? (a > 0.6 ? "#ffffff15" : "#160a292e") : a > 0.6 ? "#554260" : "#342f4b");
       if (a > 0.7) rect(b + 2, c, 6, 2, colors ? "#fff2cb33" : "#76536a");
     }
   rect(x, y + 2, w, 8, colors?.[3] ?? "#135354");
@@ -231,7 +230,7 @@ function grass(x, y, w, h, thin = false, theme = 0) {
     if (n > 0.75) rect(x + i, y - 3, 2, 4, turf[4]);
     if (n < 0.17 && !thin) {
       for (let j = 0; j < Math.min(44 * n * 6, h - 10); j += 4)
-        rect(x + i + (j % 8), y + 9 + j, 3, 5, colors ? colors[4] : j % 8 ? "#19815c" : "#176257");
+        rect(x + Math.min(w - 3, i + (j % 8)), y + 9 + j, 3, Math.min(5, h - 9 - j), colors ? colors[4] : j % 8 ? "#19815c" : "#176257");
     }
   }
 }

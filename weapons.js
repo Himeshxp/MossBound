@@ -116,10 +116,36 @@ function equipWeapon(index) {
   persist();
   fx(buying ? "purchase" : "select");
 }
-const ratePrices = [300, 600, 1200];
+const ratePrices = [300, 600, 1200, 1750, 2400];
+let tuning = 0;
+function weaponValues(i, ranks = save.weaponRanks[i], fire = save.fireRanks[i]) {
+  const w = weapons[i];
+  return [+(1/w.delay*(1+fire*0.15)).toFixed(2), Math.round(w.range*(1+ranks[0]*0.08)),
+    3+ranks[1]*4, w.damage+ranks[2]*(i>=2 ? 2 : 1)];
+}
+function tune() {
+  backdrop(weapons[tuning].name + " UPGRADES");
+  wallet();
+  const values = weaponValues(tuning);
+  const ranks = [save.fireRanks[tuning], ...save.weaponRanks[tuning]];
+  ["SHOTS / SEC","RANGE","KNOCKBACK","DAMAGE"].forEach((name,j) => {
+    const y = 98+j*43, rank = ranks[j];
+    const next = ranks.slice();
+    next[j]++;
+    label(name,132,y-10,1,cream);
+    for (let k=0;k<5;k++) rect(88+k*18,y+4,15,6,k<rank?gold:"#537490");
+    const after = weaponValues(tuning,next.slice(1),next[0])[j];
+    label(rank===5 ? values[j] : values[j]+" TO "+after,282,y-4,1,"#90ffea");
+    button(ratePrices[rank] ?? "MAX",436,y,116,()=>upgradeRate(tuning,j));
+  });
+  label(t<feedbackUntil ? feedback : "UPGRADES APPLY TO THIS WEAPON",288,249,1,gold);
+  button("BACK",288,278,120,()=>state="armory");
+}
 const fireDelay = i => weapons[i].delay / (1 + 0.15 * save.fireRanks[i]);
-function upgradeRate(i) {
-  const cost = ratePrices[save.fireRanks[i]];
+function upgradeRate(i, stat = 0) {
+  const track = stat ? save.weaponRanks[i] : save.fireRanks;
+  const slot = stat ? stat-1 : i;
+  const cost = ratePrices[track[slot]];
   if (!cost || !save.owned.includes("weapon" + i)) return;
   feedbackUntil = t + 1.4;
   if (save.wallet < cost) {
@@ -127,8 +153,8 @@ function upgradeRate(i) {
     return fx("hit");
   }
   save.wallet -= cost;
-  save.fireRanks[i]++;
-  feedback = weapons[i].name + "   FIRE RATE UP";
+  track[slot]++;
+  feedback = weapons[i].name + "   UPGRADED";
   persist();
   fx("purchase");
 }
@@ -136,7 +162,7 @@ function armory() {
   backdrop("ARMORY");
   button("BACK", 451, 48, 110, () => (state = "shop"));
   wallet();
-  label("AUTO FIRE IN SETTINGS   TAP TO ATTACK FASTER", 288, 72);
+  label("AUTO FIRE IN SETTINGS   "+controlHint("fire")+" TO ATTACK FASTER", 288, 72);
   for (const [i, w] of weapons.entries()) {
     const x = 120 + i * 112,
       owned = save.owned.includes("weapon" + i),
@@ -156,8 +182,8 @@ function armory() {
     );
     ctx.restore();
     label(w.name, x, 149, 2, w.color);
-    label(w.damage + " DMG", x, 167);
-    label(w.range + " PX   RATE " + save.fireRanks[i] + "/3", x, 179, 1, "#9fe5ff");
+    label(weaponValues(i)[3] + " DMG", x, 167);
+    label(weaponValues(i)[1] + " PX   RATE " + save.fireRanks[i] + "/5", x, 179, 1, "#9fe5ff");
     button(
       owned ? (active ? "REMOVE" : "EQUIP") : w.cost,
       x,
@@ -166,10 +192,10 @@ function armory() {
       () => equipWeapon(i),
       owned && !active,
     );
-    if (owned) button(ratePrices[save.fireRanks[i]] ?? "MAX", x, 245, 96, () => upgradeRate(i));
+    if (owned) button("TUNE",x,245,96,()=>{ tuning=i; feedbackUntil=0; state="tune"; });
     else label("LOCKED", x, 241, 1, "#98aac4");
   }
-  label(t < feedbackUntil ? feedback : "LOWER ROW   15 PERCENT MORE FIRE RATE PER RANK", 288, 276, 1, gold);
+  label(t < feedbackUntil ? feedback : "TUNE   RATE   RANGE   KNOCKBACK   DAMAGE", 288, 276, 1, gold);
 }
 // Trace a horizontal segment against solid terrain and live bodies.
 // Aiming may turn the player around, but never changes the shot height.
@@ -186,34 +212,44 @@ function trace(x, y, dir, range) {
     wall = !enemy;
   }
   for (const b of blocks) if (!b.thin) check(b.x, b.x + b.w, b.y, b.y + b.h, null);
-  for (const e of mobs) if (!e.dead) check(e.x - 10, e.x + 10, e.y - (armored(e) ? 31 : 25), e.y, e);
-  if (boss?.active && boss.hp) check(boss.x - 18, boss.x + 18, boss.y - 42, boss.y, boss);
+  for (const e of mobs) if (!e.dead) check(e.x - e.half, e.x + e.half, e.y - e.height, e.y, e);
+  if (boss?.active && boss.hp) check(boss.x - 32, boss.x + 32, boss.y - boss.height, boss.y, boss);
   return { distance, target, wall };
 }
+function weaponHit(e, dir, stats) {
+  if (e === boss) {
+    if (!e.open || e.safe > 0) return;
+    e.x = clamp(e.x+dir*stats[2]*0.45, e.left+53,e.right-53);
+    e.clock = Math.max(e.rest, e.clock - stats[2]*0.003);
+  } else e.push = dir*stats[2]*13;
+  damageEnemy(e,stats[3]);
+}
 function attack(automatic = false) {
+  if (boss?.victory > 0) return;
   const w = weapons[save.weapon];
   if (!w || outside || state !== "play" || cooldown > 0 || p.stun > 0) return;
   const x = p.x,
     y = p.y - 11;
   aim = p.face;
-  const forward = trace(x, y, aim, w.range),
-    rear = trace(x, y, -aim, w.range);
+  const stats = weaponValues(save.weapon);
+  const forward = trace(x, y, aim, stats[1]),
+    rear = trace(x, y, -aim, stats[1]);
   const visible = (hit) => hit.target && hit.target.x >= cam && hit.target.x <= cam + W;
   let hit = forward;
   if (visible(rear) && (!visible(forward) || rear.distance < forward.distance)) {
     aim = -aim;
     hit = rear;
   }
-  if (automatic && !visible(hit)) return;
+  if (automatic && (!visible(hit) || (hit.target === boss && !boss.open))) return;
   cooldown = shotDelay = fireDelay(save.weapon);
   autoWait = shotDelay * 2.5;
   swing = 0.2;
   p.face = aim;
   fx(["swing", "arrow", "pistol", "sniper"][save.weapon]);
   if (!w.speed) {
-    if (hit.target) damageEnemy(hit.target, w.damage);
+    if (hit.target) weaponHit(hit.target, aim, stats);
   } else {
-    projectiles.push({ x, y, dir: aim, left: w.range, w });
+    projectiles.push({ x, y, dir: aim, left: stats[1], stats, w });
     burst(x + aim * 12, y, w.color, 3);
   }
 }
@@ -231,7 +267,7 @@ function advanceWeapon(d) {
     shot.x += shot.dir * hit.distance;
     shot.left -= step;
     if (hit.target || hit.wall) {
-      if (hit.target) damageEnemy(hit.target, shot.w.damage);
+      if (hit.target) weaponHit(hit.target, shot.dir, shot.stats);
       else burst(shot.x, shot.y, shot.w.color, 4);
       shot.left = 0;
     }

@@ -3,6 +3,7 @@ const source = [
   "scenery.js",
   "levels.js",
   "touch.js",
+  "settings.js",
   "weapons.js",
   "mobs.js",
   "adventure.js",
@@ -84,18 +85,20 @@ function simulate() {
   start(0);
   p.x = 137 * T;
   p.y = 11 * T;
-  for (let i = 0; i < 260; i++) tick();
+  for (let i = 0; i < 310; i++) tick();
   assert(shots.length || p.shield < 30, "ranged attack");
   for (let i = 0; i < maps.length; i++) {
     for (let seed = 1; seed < 301; seed++) {
       start(i);
       let rng = seed;
       const random = () => (rng = (rng * 16807) % 2147483647) / 2147483647;
-      for (let frame = 0; frame < 4500 && state === "play"; frame++) {
-        let target = boss?.active && boss.hp ? boss.x : m.end * T + 20;
+      for (let frame = 0; frame < 12000 && state === "play"; frame++) {
+        const battle = boss?.active && boss.hp;
+        let target = battle ? boss.x : m.end * T + 20;
+        if (battle && !boss.open) target = boss.from < 171*T ? 178*T : 164*T;
         keys.RIGHT.isDown = p.x < target - 3;
         keys.LEFT.isDown = p.x > target + 3;
-        if ((p.ground && random() < 0.09) || (p.air && p.v > 20 && random() < 0.035)) buffer = 0.14;
+        if (battle ? p.ground && (boss.open || boss.clock>boss.wind) : (p.ground && random() < 0.09) || (p.air && p.v > 20 && random() < 0.035)) buffer = 0.14;
         tick();
       }
       if (["between", "won"].includes(state)) {
@@ -217,8 +220,8 @@ function simulate() {
   train(2);
   train(2);
   assert.equal(save.wallet, 150);
-  assert.equal(heroStats(3).speed, 268);
-  assert.equal(heroStats(0).speed, 241);
+  assert.equal(heroStats(3).speed, 244);
+  assert.equal(heroStats(0).speed, 217);
   for (const i of roster) {
     save.hero = i;
     start(0);
@@ -247,9 +250,9 @@ function simulate() {
   const kills = stats.kills;
   const land = () => {
     p.x = guard.x;
-    p.y = guard.y - 23;
+    p.y = guard.y - guard.height + 1;
     p.v = 180;
-    fightMobs(0, guard.y - 32, true);
+    fightMobs(0, guard.y - guard.height - 2, true);
   };
   for (let i = 1; i <= 5; i++) {
     guard.stun = 0;
@@ -318,18 +321,97 @@ function simulate() {
   for (const stage of [2, 12]) {
     start(stage);
     mobs = [];
-    const count = stage === 2 ? 15 : 18;
+    p.x = boss.left;
+    warden(0,p.y,false);
+    p.x = 0;
+    warden(0,p.y,false);
+    assert.equal(p.x,boss.left);
+    p.x = 182*T;
+    warden(0,p.y,false);
+    assert.equal(p.x,boss.right);
+    const count = Math.ceil(boss.maxHP/20);
+    damageEnemy(boss,50);
+    assert.equal(boss.hp,boss.maxHP);
+    boss.clock = boss.rest;
+    warden(0,p.y,false);
     for (let hit = 1; hit <= count; hit++) {
       boss.safe = 0;
       p.x = boss.x;
-      p.y = boss.y - 41;
+      p.y = boss.y - 35;
       p.v = 200;
-      warden(0, boss.y - 43, true);
-      assert.equal(boss.hp, 10 * (count - hit));
+      warden(0, boss.y - 38, true);
+      assert.equal(boss.hp, Math.max(0,boss.maxHP-20*hit));
     }
     assert.equal(stats.kills, 1);
+    assert(boss.victory && !boss.active);
+    for(let i=0;i<230;i++) tick();
+    assert.equal(boss.victory,0);
   }
-  save.wallet = 100000;
+  for (let difficulty=0;difficulty<4;difficulty++) {
+    save.mode=difficulty;
+    start(0);
+    const scout=mobs[0];
+    p.x=scout.x+12;
+    p.y=scout.y-scout.height-20;
+    p.v=100;
+    scout.age=3;
+    moveMob(scout,0.01);
+    assert.equal(!!scout.evade,difficulty>0);
+    for (const stage of maps.keys()) {
+      start(stage);
+      for (const e of mobs) {
+        assert(e.lo<=e.hi && e.height>0, "bounds "+stage+" "+e.id);
+        for(let k=0;k<180;k++) {
+          moveMob(e,1/60);
+          assert(e.x>=e.lo && e.x<=e.hi);
+        }
+      }
+    }
+  }
+  // Clear the last arena without a weapon or a hit, using only movement inputs.
+  save.mode=3;
+  save.hero=0;
+  save.weapon=null;
+  save.open=12;
+  start(12);
+  p.x=164*T;
+  p.y=234;
+  for (let frame=0; frame<15000 && state==="play" && boss.hp; frame++) {
+    const target=boss.open ? boss.x : boss.from<171*T ? 179*T : 163*T;
+    keys.RIGHT.isDown=p.x<target-3;
+    keys.LEFT.isDown=p.x>target+3;
+    if (p.ground && (boss.open || boss.clock>boss.wind)) buffer=0.14;
+    tick();
+  }
+  assert.equal(boss.hp,0);
+  assert.equal(state,"play");
+  save.mode=ENDLESS;
+  start(0);
+  const seen = new Set();
+  for(let n=1;n<=27;n++){
+    assert.equal(stageNumber(),n);
+    assert.equal(mode,n%3===1 ? 0 : 1);
+    assert.equal(!!boss,n%3===0);
+    if(boss){
+      if(n<=12) assert.equal(boss.maxHP,[190,300,400,480][n/3-1]);
+      seen.add(boss.name);
+      p.x=boss.left;
+      warden(0,p.y,false);
+      boss.clock=boss.rest;
+      warden(0,p.y,false);
+      assert.equal(boss.height,92);
+      damageEnemy(boss,boss.maxHP,true);
+    }
+    completeStage();
+    assert.equal(state,"between");
+    if(n%2===0) start(save.run.level,true);
+    else progress(2);
+  }
+  assert.equal(seen.size,4);
+  finish(false);
+  assert.equal(save.scores[0].mode,"ENDLESS");
+  assert.equal(save.scores[0].stage,28);
+  save.wallet = 200000;
   save.owned = ["hero0", "skin0"];
   save.training = {};
   save.upgrades.fill(0);
@@ -340,28 +422,36 @@ function simulate() {
   skins.forEach((_, i) => buy("skin", i));
   save.upgrades.forEach((_, i) => gearPrices.forEach(() => buy("upgrade", i)));
   weapons.forEach((_, i) => equipWeapon(i));
-  assert.equal(100000 - save.wallet, 34100);
+  assert.equal(200000 - save.wallet, 34100);
   weapons.forEach((w, i) => {
-    ratePrices.forEach(() => upgradeRate(i));
-    upgradeRate(i);
-    assert.equal(fireDelay(i), w.delay / 1.45);
+    for(let j=0;j<4;j++){
+      const before = weaponValues(i);
+      ratePrices.forEach(() => upgradeRate(i,j));
+      const after = weaponValues(i);
+      assert(after[j]>before[j]);
+      const wallet=save.wallet;
+      upgradeRate(i,j);
+      assert.equal(save.wallet,wallet);
+    }
+    assert.equal(fireDelay(i), w.delay / 1.75);
   });
-  assert.equal(100000 - save.wallet, 42500);
+  assert.equal(200000 - save.wallet, 134100);
   save.autoFire = true;
   save.weapon = 2;
   save.mode = 0;
   start(0);
   const foe = mobs[0];
   mobs = [foe];
+  foe.hp = 25;
   foe.x = p.x + 60;
   foe.y = p.y - 60;
   advanceWeapon(1);
   assert.equal(projectiles.length, 0);
   foe.y = p.y;
   advanceWeapon(0.2);
-  assert.equal(foe.hp, 7);
+  assert.equal(foe.hp, 2);
   advanceWeapon(fireDelay(2) * 2);
-  assert.equal(foe.hp, 7);
+  assert.equal(foe.hp, 2);
   advanceWeapon(0.2);
   assert(foe.dead);
   start(6);

@@ -20,7 +20,7 @@ let state = "menu",
   checkpoint,
   buttons = [],
   back;
-// Set to false before release to remove both testing features.
+// Set to false before release to disable the testing features.
 const testing = true;
 let save = {};
 try {
@@ -30,11 +30,19 @@ save.wallet ??= 0;
 save.hero ??= 0;
 save.weapon ??= null;
 save.fireRanks ??= [0, 0, 0, 0];
+save.weaponRanks ??= weapons.map(() => [0,0,0]);
 save.autoFire ??= true;
 save.volume ??= 8;
 save.music ??= 6;
 save.showFPS ??= false;
-save.lite ??= typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+save.quality ??= save.lite ? 0 : typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 1 : 2;
+delete save.lite;
+save.reduceMotion ??= typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+save.contrast ??= false;
+save.autoFull ??= true;
+save.tips ??= true;
+save.bindings ??= structuredClone(keyDefaults);
+save.touchPads ??= defaultLayout();
 save.skin ??= 0;
 save.mode ??= 0;
 save.owned ??= ["hero0", "skin0"];
@@ -120,6 +128,7 @@ function floorAt(x) {
   return m.land.find(([a, y, w]) => x >= a && x < a + w)[1];
 }
 function start(i, resume = false, carry = false) {
+  if (!carry && state !== "modes") preferFullscreen();
   const old = resume ? save.run : null;
   if (!carry) {
     mode = old?.mode ?? save.mode ?? 1;
@@ -132,9 +141,29 @@ function start(i, resume = false, carry = false) {
           gems: 0,
           clears: 0,
           origin: i,
+          seed: Math.floor(Math.random() * 4294967296),
           rareType: Math.random() < 0.5 ? 4 : 5,
           rare: Math.random() < 0.28 ? i + Math.floor(Math.random() * Math.min(3, maps.length - i)) : -1,
         };
+  }
+  if (!carry) {
+    stats.endless ??= mode === ENDLESS;
+    stats.depth ??= Math.min(i + 1, 12);
+    save.mode = stats.endless ? ENDLESS : mode;
+    stats.slot ??= i;
+    if (!old && !stats.endless && mode >= 2) {
+      stats.order = routeOrder(stats.seed, i, false);
+      if (stats.rare >= 0) stats.rare = stats.order[stats.rare];
+    }
+  } else if (stats.endless) stats.depth++;
+  else stats.slot++;
+  // Use the original tuning tables for both legs of an Endless run.
+  if (stats.endless) mode = stats.depth % 3 === 1 ? 0 : 1;
+  if (stats.endless && stats.seed != null) {
+    const cycle = Math.floor((stats.depth - 1) / 12);
+    const rareRoll = runRandom(stats.seed, 20000 + cycle);
+    stats.rare = rareRoll() < 0.28 ? routeOrder(stats.seed, 0, true, cycle)[Math.floor(rareRoll()*12)] : -1;
+    stats.rareType = rareRoll() < 0.5 ? 4 : 5;
   }
   stats.revives ??= 0;
   stats.player ??= save.player || "GUEST";
@@ -151,12 +180,15 @@ function start(i, resume = false, carry = false) {
     ? Math.max(0, remaining - build.hp)
     : (old?.shield ?? (carry ? p.shield : build.shield));
   level = i;
-  const warden = bossStages[mode].includes(i);
+  const warden = stats.endless ? stats.depth % 3 === 0 : bossStages[mode].includes(stats.slot);
   const layout = i >= 3 && old?.items && !old.newRoute ? journeyStage(i - 3, true) : maps[i];
-  m = { ...layout, warden, originalSpikes: layout.spikes, spikes: stageSpikes(layout, mode) };
+  m = stats.seed == null
+    ? { ...layout, originalSpikes: layout.spikes, spikes: stageSpikes(layout, mode) }
+    : runStage(i, stats, mode);
+  m.warden = warden;
   // The late stages share a flat 25-tile landing, long enough for a full arena.
   if (warden) m.end = 182;
-  else if (i === 2) m.end = 166;
+  else if (i === 2 || i === 12) m.end = 166;
   theme = m.theme ?? i;
   outside = null;
   time = cam = buffer = noticeTime = 0;
@@ -181,8 +213,11 @@ function start(i, resume = false, carry = false) {
   state = "play";
   arrival = { at: t, revived: false };
   if (!carry) fx("start");
-  save.level = i;
+  if (!stats.endless) save.level = i;
   saveRun();
+}
+function canAirJump() {
+  return save.open > 0 || (stats.endless && stats.depth > 1);
 }
 function respawn(hp, shield) {
   resetWeapon();
@@ -206,14 +241,15 @@ function respawn(hp, shield) {
     barrier: 0,
     frost: 0,
     magnet: 0,
-    air: save.open > 0,
+    air: canAirJump(),
     stun: 0,
     spring: 0,
   };
   cam = clamp(p.x - 170, 0, (m.end + 4) * T - W);
 }
 function burst(x, y, c, n = 10) {
-  if (save.lite) n = Math.ceil(n / 2);
+  n = Math.ceil(n * (save.reduceMotion ? 0.12 : [0.18,0.55,1][save.quality]));
+  if (particles.length >= [36,110,320][save.quality]) return;
   for (let i = 0; i < n; i++)
     particles.push({
       x,
@@ -247,6 +283,15 @@ function hurt(fall = false, spike = false, bonus = 0) {
   saveRun();
 }
 function step(d) {
+  if (boss?.victory > 0) {
+    boss.victory = Math.max(0,boss.victory-d);
+    const beat = Math.floor(boss.victory*6);
+    if (beat !== boss.beat && !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      boss.beat = beat;
+      burst(boss.x + Math.sin(beat*4)*114, 85+beat*10, ["#ffcb43","#ff799e","#67ffec"][beat%3], 25);
+    }
+    return;
+  }
   time += d;
   stats.seconds += d;
   noticeTime -= d;
@@ -260,6 +305,7 @@ function step(d) {
   if (state !== "play") return;
   buffer -= d;
   p.grace -= d;
+  const last = p.y, support = p.ground;
   for (let b of blocks)
     if (b.lift) {
       let f = (1 - Math.cos(time * 1.65)) / 2,
@@ -267,24 +313,24 @@ function step(d) {
         y = b.b + b.dy * f;
       if (p.ground === b) {
         p.x += x - b.x;
-        p.y += y - b.y;
+        p.y = y;
       }
-      b.prev = p.ground === b ? y : b.y;
+      b.prev = b.y;
       b.x = x;
       b.y = y;
     }
   let dir =
-    +(keys.RIGHT.isDown || keys.D.isDown || touchHeld("right")) -
-    +(keys.LEFT.isDown || keys.A.isDown || touchHeld("left"));
+    +(pad.right || keys.RIGHT.isDown || touchHeld("right")) -
+    +(pad.left || keys.LEFT.isDown || touchHeld("left"));
   const walking = touchHeld("right") || touchHeld("left");
   p.stride = walking && dir === p.face ? p.stride + d : 0;
-  const sprint = keys.SHIFT.isDown ? 1 : clamp((p.stride - 0.25) / 0.24, 0, 1);
+  const sprint = pad.run || keys.SHIFT.isDown ? 1 : clamp((p.stride - 0.25) / 0.24, 0, 1);
   const speed = build.speed * (0.8 + sprint * 0.2);
   if (dir) p.face = dir;
   const accel = p.ground ? (dir ? 2020 : save.hero === 4 ? 4100 : 2450) : dir ? 1480 : 1030;
   if (p.stun <= 0) p.u += clamp(dir * speed - p.u, -d * accel, d * accel);
   if (p.v >= 0 && buffer <= 0) p.touchJump = false;
-  const held = p.touchJump || keys.SPACE.isDown || keys.W.isDown || keys.UP.isDown || touchHeld("jump");
+  const held = pad.jump || p.touchJump || keys.SPACE.isDown || touchHeld("jump");
   if (
     buffer > 0 &&
     p.grace <= 0 &&
@@ -312,11 +358,10 @@ function step(d) {
   p.x = clamp(p.x + p.u * d, 7, outside ? W - 7 : (m.end + 3) * T);
   const overlap = (b) => p.x + 6 > b.x && p.x - 6 < b.x + b.w;
   for (let b of blocks)
-    if (!b.thin && overlap(b) && p.y > b.y + 0.01 && p.y - 21 < b.y + b.h) {
+    if (!b.thin && overlap(b) && Math.min(last, p.y) > b.y + 0.01 && p.y - 21 < b.y + b.h) {
       p.x = p.x < b.x + b.w / 2 ? b.x - 6 : b.x + b.w + 6;
       p.u = 0;
     }
-  let last = p.y;
   p.y += p.v * d;
   if (p.y < 24) {
     p.y = 24;
@@ -325,13 +370,15 @@ function step(d) {
   p.ground = null;
   for (let b of blocks)
     if (overlap(b)) {
-      if (last <= (b.prev ?? b.y) + 0.01 && p.y >= b.y && p.v >= 0) {
+      // Sweep both surfaces from their pre-carry positions. Prefer stable support at ties.
+      if (last <= (b.prev ?? b.y) + 0.01 && p.y >= b.y && p.v >= 0 &&
+          (!p.ground || b.y < p.y || b === support)) {
         if (p.v > 330) burst(p.x, b.y, "#ffedbc", 6);
         p.y = b.y;
         p.ground = b;
         p.v = 0;
         p.grace = (save.hero === 3 ? 0.19 : 0.115) + [0.06, 0.025, 0, 0][mode];
-        p.air = save.open > 0;
+        p.air = canAirJump();
         p.spring = 0;
       } else if (!b.thin && last - 21 >= b.y + b.h && p.y - 21 < b.y + b.h) {
         p.y = b.y + b.h + 21;
@@ -340,8 +387,13 @@ function step(d) {
     }
   if (p.y > 345) return hurt(true);
   interact();
-  for (let [x, y, n] of m.spikes)
-    if (p.x > x * T && p.x < (x + n) * T && p.y > y * T - 10 && p.y < y * T + 15) hurt(false, true);
+  for (const spike of m.spikes) {
+    if (Math.abs(p.x - (spike[0] + spike[2] / 2) * T) > 40) continue;
+    if (touchesHazard(hazardPose(m, spike, time), p)) {
+      hurt(false, true);
+      break;
+    }
+  }
   if (state !== "play") return;
   advanceWeapon(d);
   combat(d * [0.76, 0.9, 1, 1][mode] * (p.frost > 0 ? 0.4 : 1), last, held);
@@ -403,7 +455,8 @@ function step(d) {
     }
   }
   if (p.x >= m.end * T && p.ground && !boss?.hp) completeStage();
-  cam += (clamp(p.x - 243 + p.u * 0.19, 0, (m.end + 4) * T - W) - cam) * (1 - Math.exp(-7 * d));
+  if (boss?.active) cam += ((m.end + 4)*T-W-cam)*(1-Math.exp(-6*d));
+  else cam += (clamp(p.x - 243 + p.u * 0.19, 0, (m.end + 4) * T - W) - cam) * (1 - Math.exp(-7 * d));
 }
 function action(k) {
   if (launchAt >= 0 || state === "dying" || waitingForResults()) return;
@@ -419,13 +472,18 @@ function action(k) {
     } else if (state === "pause") state = "play";
     else if (state === "reset") state = "profile";
     else if (state === "info") state = "modes";
-    else if (state === "help") state = "settings";
+    else if (["keyboard","layout","debug"].includes(state)) {
+      captureKey = dragging = null;
+      state = "settings";
+    }
+    else if (state === "tune") state = "armory";
     else if (state === "training" || state === "armory") state = "shop";
     else if (state === "settings") state = back;
     else state = "menu";
   } else if (state === "play") {
     if (["SPACE", "UP", "W"].includes(k)) buffer = 0.14;
     if (k === "E") useDoor();
+    if (k === "FIRE") attack();
   } else {
     const options = buttons.filter((b) => b.option);
     if (!options.length) return;
@@ -438,12 +496,12 @@ function action(k) {
 }
 let ctx, tex;
 function buildStage() {
-  blocks = [...m.land, ...m.lifts].map(([x, y, w, h], j) => {
+  blocks = [...m.land, ...m.lifts].map(([x, y, w, h, deck = 4], j) => {
     let lift = j >= m.land.length;
     return {
       x: x * T,
       y: y * T,
-      w: lift ? 72 : w * T,
+      w: (lift ? deck : w) * T,
       h: lift ? 10 : (h || 18) * T,
       lift,
       thin: lift || h === 1,
@@ -468,6 +526,7 @@ function buildStage() {
     id,
   }));
   for (const e of mobs) e.hp = e.maxHP = e.elite ? 50 : e.fly === 3 ? 40 : 20;
+  mobs.forEach(placeMob);
   loot = [];
   function item(x, y, type) {
     loot.push({ x: (x + 0.5) * T, y: y * T, type });
@@ -518,20 +577,52 @@ function buildStage() {
       else item(5, floorAt(5) - 1, 3);
     }
   }
+  if (stats.seed != null) scatterRewards(m, loot);
   if (stats.rare === level) item(7, floorAt(7) - 2, stats.rareType ?? 4);
 }
 
+let pad = {};
+function readPad() {
+  const device = Array.from(navigator.getGamepads?.() || []).find(g => g?.mapping === "standard");
+  if (!device) { pad = {}; return; }
+  const down = i => device.buttons[i]?.pressed;
+  const next = {left:down(14)||device.axes[0]<-0.5, right:down(15)||device.axes[0]>0.5,
+    up:down(12), down:down(13), jump:down(0), run:down(5), use:down(3), fire:down(2)||down(7),
+    pause:down(9), back:down(1)};
+  for (const k in next) if (next[k] && !pad[k]) {
+    activeInput("pad");
+    if (captureKey) { if (k === "back") captureKey=null; continue; }
+    if (state === "play" && k === "fire") attack();
+    else if (state !== "play" || !["up","down","left","right"].includes(k))
+      action(({jump:"SPACE",use:"E",pause:"P",back:"ESC"})[k] || k.toUpperCase());
+  }
+  pad = next;
+}
 function create() {
   tex = this.textures.createCanvas("screen", W, H);
   ctx = tex.context;
   ctx.imageSmoothingEnabled = false;
   this.add.image(0, 0, "screen").setOrigin(0);
 
-  keys = this.input.keyboard.addKeys("UP,LEFT,RIGHT,W,A,D,SHIFT,SPACE,ESC,P,R,M,ENTER");
+  keys = liveKeys();
+  const refresh = () => requestAnimationFrame(() => this.scale.refresh());
+  document.addEventListener("fullscreenchange",refresh);
+  document.addEventListener("webkitfullscreenchange",refresh);
+  window.visualViewport?.addEventListener("resize",refresh);
+  window.addEventListener("keyup",e=>pressedCodes.delete(e.code));
+  window.addEventListener("pointerup",()=>{
+    if (manualFull && state==="settings") fullscreen(false,true);
+    manualFull=false;
+    if (pendingFull && (launchAt>=0 || state==="play")) fullscreen(true);
+    pendingFull=false;
+  });
   window.addEventListener("pagehide", () => {
     if (state === "play") saveRun();
   });
   this.game.events.on("blur", () => {
+    pressedCodes.clear();
+    fingers.clear();
+    dragging=null;
     if (state === "between") return;
     if (state === "play") {
       state = "pause";
@@ -540,30 +631,51 @@ function create() {
   });
   window.addEventListener("keydown", (e) => {
     unlock();
-    if (state === "name") return typeName(e);
-    if (!e.repeat)
-      action(e.code.replace("Key", "").replace("Arrow", "").replace("Escape", "Esc").toUpperCase());
+    handleKeys(e);
   });
-  touchUI = matchMedia("(pointer: coarse)").matches;
+  activeInput(matchMedia("(pointer: coarse)").matches ? "touch" : "keyboard");
   this.input.addPointer(3);
-  this.input.on("pointerup", (q) => fingers.delete(q.id));
-  this.input.on("pointerupoutside", (q) => fingers.delete(q.id));
-  this.input.on("pointermove", () => (keyboardFocus = false));
+  const release = q => {
+    fingers.delete(q.id);
+    if (dragging?.id === q.id) dragging = null;
+  };
+  this.input.on("pointerup", release);
+  this.input.on("pointerupoutside", release);
+  this.input.on("pointermove", q => {
+    keyboardFocus = false;
+    if (state === "layout" && dragging?.id === q.id)
+      movePad(dragging.pad,q.x-dragging.dx,q.y-dragging.dy);
+  });
   this.input.on("pointerdown", (q) => {
     keyboardFocus = false;
     unlock();
-    if (q.wasTouch) touchUI = true;
+    activeInput(q.wasTouch ? "touch" : "keyboard");
     if (!q.wasTouch && q.button !== 0) return;
     const button = buttons.find((b) => b.hit(q));
     if (launchAt >= 0) return;
     if (button) button.run();
+    else if (state === "layout") grabPad(q);
     else if (state === "play" && q.wasTouch) pressPad(q);
     else if (state === "play" && q.x >= 0 && q.x < W && q.y >= 0 && q.y < H) attack();
   });
 }
+let fpsStart, fpsFrames = 0, fpsValue;
+document.addEventListener("visibilitychange", () => {
+  fpsStart = fpsValue = undefined;
+  fpsFrames = 0;
+});
 function update(_, ms) {
+  const now = performance.now();
+  if (fpsStart === undefined) fpsStart = now;
+  else fpsFrames++;
+  if (now - fpsStart >= 500) {
+    fpsValue = R(fpsFrames * 1000 / (now - fpsStart));
+    fpsFrames = 0;
+    fpsStart = now;
+  }
   let d = Math.min(0.05, ms / 1000);
   t += d;
+  readPad();
   updatePads();
   progress(d);
   for (let left = d; left > 0 && state === "play"; left -= 1 / 120) step(Math.min(left, 1 / 120));
@@ -577,13 +689,15 @@ function update(_, ms) {
   music();
   buttons = [];
   if (lastScreen !== state) {
+    if (state !== "play") pressedCodes.clear();
+    if (state !== "layout") dragging = null;
     focusIndex = state === "modes" ? save.mode : 0;
     lastScreen = state;
   }
   draw(this.input.activePointer);
-  if (save.showFPS) {
-    panel(6, 65, 54, 15, ink);
-    label(R(this.game.loop.actualFps) + " FPS", 33, 69, 1, "#87ffcd");
+  if (save.showFPS && state === "play" && fpsValue !== undefined) {
+    hudPlate(507, 47, 60, 19);
+    label(fpsValue + " FPS", 537, 53, 1, "#87ffcd");
   }
   this.input.setDefaultCursor(
     buttons.some((b) => b.hit(this.input.activePointer)) ? "pointer" : "default",
