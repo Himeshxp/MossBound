@@ -30,6 +30,10 @@ const itemMotion=()=>save.quality && !save.reduceMotion;
 function itemToken(o) {
   const c=itemColor(o.key),x=o.x,y=o.y+(itemMotion()?Math.sin(time*4+x)*2:0);
   if (save.quality) disc(x,y,15,c+"30");
+  if (itemMotion() && save.quality===2 && items[o.key][1]>=2) {
+    const phase=time*3+x;
+    for(const side of [-1,1]) star(x+side*15*Math.cos(phase),y+side*15*Math.sin(phase),c,0.75);
+  }
   panel(x-10,y-10,20,20,ink);
   panel(x-9,y-9,18,18,c);
   panel(x-8,y-8,16,16,"#21334c");
@@ -167,13 +171,13 @@ function infoCard(k,x,y,w,h,c) {
     state="itemDetail";
   }});
   panel(x-w/2,y,w,h,hot?cream:c);
-  panel(x-w/2+2,y+2,w-4,h-4,hot?"#355679":ink);
+  panel(x-w/2+2,y+2,w-4,h-4,hot?"#355679":"#21152d");
   disc(x+w/2-10,y+10,6,c);
   label("i",x+w/2-10,y+6,1,ink);
 }
 function gearCard(x,i,rank) {
   const k=gearKeys[i],c=items[k]?itemColor(k):gold;
-  infoCard(k,x,114,130,82,c);
+  infoCard(k,x,108,118,85,c);
   if (items[k]) {
     itemSprite(k,x,131,2);
     label(tiers[items[k][1]][0],x,147,1,c);
@@ -188,12 +192,15 @@ let pickupLock;
 function itemDetail() {
   const k=inspected,def=items[k],c=def?itemColor(k):gold;
   backdrop(def?.[0] || gearNames[k]);
+  const description=def?.[3] || (k==="reach"?"EXTENDS COIN PICKUP RANGE.":"BONUS COINS PER NON BOSS KILL.");
+  const summary=itemSummary(k);
+  const width=Math.max(300,description.length*6,summary.length*(summary.length<=37?10:6));
+  captionBox(288,125,width+28,111,67);
   if (def) itemSprite(k,288,99,4);
   else pickup(288,99,k==="reach"?0:1);
   label(def?tiers[def[1]][0]:"PERMANENT GEAR",288,132,2,c);
-  label(def?.[3] || (k==="reach"?"EXTENDS COIN PICKUP RANGE.":"BONUS COINS PER NON BOSS KILL."),288,161);
-  const summary=itemSummary(k);
-  label(summary,288,176,summary.length<=37?2:1,c);
+  label(description,288,155);
+  label(summary,288,170,summary.length<=37?2:1,c);
   if (def) {
     const rule=def[2]?itemValue(k)+" SEC / REFRESHES ON PICKUP":
       ({shield:"REFILLS TO CAP",double:"ADDS TO REMAINING COINS",extra:"LASTS ALL RUN"})[k] || "INSTANT";
@@ -206,8 +213,8 @@ function itemDetail() {
     const note=equipped ? "EQUIPPED" : stored ? "STORED" : "BUY AND EQUIP";
     label(note+(held && !equipped?" / STORE "+items[held][0]:"")+
       (exclusions[3].includes(k)?" / NO HARDCORE":""),288,225);
-    label(k==="bomb"?"AUTO USE NEAR FOES":k==="medkit"?"AUTO USE WHEN HURT":"AUTO USE IN PLAY",286,244,1,gold);
-    const action=equipped?"UNEQUIP":stored?"EQUIP":"BUY "+pickupPrice(k);
+    label(k==="double"?"PACK "+reserveDoublerUses()+" COINS":k==="bomb"?"AUTO USE NEAR FOES":k==="medkit"?"AUTO USE WHEN HURT":"AUTO USE IN PLAY",286,244,1,gold);
+    const action=equipped?"UNEQUIP":stored?"EQUIP":pickupPrice(k);
     button(action,286,270,132,()=> {
       if (pickupLock?.key===k && t < pickupLock.until) return;
       pickupLock={key:k,until:t+0.32};

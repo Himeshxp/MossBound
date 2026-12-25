@@ -23,25 +23,25 @@ const limits = {speed:8,jump:8,feather:15,wings:35,lift:190,armor:30,double:15,
 const exclusions = {3:["medkit","shield","armor","extra"]};
 const gearKeys=["shield","magnet","freeze","medkit","reach","bounty",
   ...Object.keys(items).filter(k=>!["shield","magnet","freeze","medkit"].includes(k))];
-// About 1,000 coins per 13-stage Easy clear. A reserve buys one use,
+// About 2,000 coins per 13-stage Easy clear. A reserve buys one use,
 // while a rank improves every future pickup. Doubler must pay for itself.
 const gearCosts = {
   //        reserve, first rank
-  medkit: [24,72],
-  magnet: [30,96],
-  speed: [34,108],
-  jump: [36,120],
-  feather: [42,132],
-  shield: [66,180],
-  double: [12,156],
-  armor: [54,168],
-  bomb: [72,192],
-  wings: [84,204],
-  extra: [114,264],
-  cloak: [90,216],
-  freeze: [132,288],
-  reach: [null,120],
-  bounty: [null,240]
+  medkit: [90,270],
+  magnet: [117,342],
+  speed: [135,396],
+  jump: [144,432],
+  feather: [162,468],
+  shield: [288,810],
+  double: [22,540],
+  armor: [243,684],
+  bomb: [270,720],
+  wings: [378,945],
+  extra: [522,1125],
+  cloak: [324,792],
+  freeze: [630,1260],
+  reach: [null,450],
+  bounty: [null,1080]
 };
 function pickupPrice(k) {
   return gearCosts[k][0];
@@ -57,11 +57,11 @@ function thinPickups(list,seed) {
     delete skipped.key;
   }
 }
-// Add 30% to the actual surviving count. Append so old save indices stay valid.
+// Add 55% to the actual surviving count. Append so old save indices stay valid.
 function addBonusPickups(seed) {
   const rng=runRandom(seed,73);
   const count=loot.filter(o=>o.key && !o.dead).length;
-  let extra=Math.floor(count*0.3+rng());
+  let extra=Math.floor(count*0.55+rng());
   if (!extra) return;
   const sites=[];
   for (const b of blocks) if (!b.lift) {
@@ -131,11 +131,15 @@ function buyPickup(k) {
   persist();
   fx("purchase");
 }
+// The shop pack must be profitable even without difficulty multipliers.
+function reserveDoublerUses() {
+  return limits.double + itemValue("double");
+}
 function useReserved() {
   const k=save.reserved;
   if (!k || !eligibleItem(k) || outside || effects[k] && k!=="double" && k!=="extra") return;
   if (k==="bomb" && !mobs.some(e=>bombTarget(e,itemValue(k)))) return;
-  if (!activateItem(k)) return;
+  if (!activateItem(k,true)) return;
   delete save.reserved;
   saveRun();
 }
@@ -200,9 +204,9 @@ function mitigate(damage,voidHit) {
   }
   return damage;
 }
-function activateItem(k) {
+function activateItem(k,reserved=false) {
   if (!eligibleItem(k)) return false;
-  const value = itemValue(k);
+  const value = reserved && k==="double" ? reserveDoublerUses() : itemValue(k);
   if (k==="medkit") {
     if (p.hp>=build.hp) return false;
     const factor=stats.prestige>=2 ? 0.9 : 1;
@@ -224,6 +228,7 @@ function activateItem(k) {
     for (const e of mobs) e.windup=e.charge=e.evade=0;
   }
   flashItem(k);
+  if (items[k][1]>=2) floatLabel(p.x,p.y-38,items[k][0],tiers[items[k][1]][2],0.75);
   const [name,tier] = items[k];
   notifyPlayer(k==="medkit" && stats.prestige>=2 ? "MEDKIT   "+(value*9/10)+" PERCENT MAX HP" : tiers[tier][0]+"   "+name);
   burst(p.x,p.y-10,tiers[tier][2],14);
@@ -256,6 +261,7 @@ function collectLoot(d) {
     } else {
       burst(o.x,o.y,"#ffdc59",6);
       fx(o.type?"item":"coin");
+      if (!o.type) coinPulse=t;
       trackQuest({type:o.type===1 ? "gem" : "coin"});
       if (o.type===1) {
         shards++;

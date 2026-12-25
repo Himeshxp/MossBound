@@ -204,6 +204,7 @@ function start(i, resume = false, carry = false, rank = 0) {
   outside = null;
   time = cam = buffer = noticeTime = 0;
   particles = [];
+  hitLabels=[]; coinPulse=-1; impactPause=0;
   shots = [];
   raid = null;
   raidAt = 5 + Math.random() * 4;
@@ -262,6 +263,12 @@ function respawn(hp, shield, recovery=false) {
     spring: 0,
   };
   cam = clamp(p.x - 170, 0, (m.end + 4) * T - W);
+}
+let hitLabels=[],coinPulse=-1,impactPause=0;
+function floatLabel(x,y,text,color,duration=0.48) {
+  if (save.reduceMotion || !save.quality) return;
+  if (hitLabels.length>=14) hitLabels.shift();
+  hitLabels.push({x,y:Math.max(66,y),text,color,start:time,duration});
 }
 function burst(x, y, c, n = 10) {
   n = Math.ceil(n * (save.reduceMotion ? 0.12 : [0.18,0.55,1][save.quality]));
@@ -399,7 +406,15 @@ function step(d) {
       // Sweep both surfaces from their pre-carry positions. Prefer stable support at ties.
       if (last <= (b.prev ?? b.y) + 0.01 && p.y >= b.y && p.v >= 0 &&
           (!p.ground || b.y < p.y || (b === support && b.y === p.y))) {
-        if (p.v > 330) burst(p.x, b.y, "#ffedbc", 6);
+        if (p.v > 270) {
+          const dust=particles.length;
+          burst(p.x,b.y-2,"#ffedbc",p.v>420?10:5);
+          for(let j=dust;j<particles.length;j++) {
+            particles[j].v*=0.38;
+            particles[j].u*=1.65;
+            particles[j].life*=0.52;
+          }
+        }
         p.y = b.y;
         p.ground = b;
         p.v = 0;
@@ -446,6 +461,13 @@ function step(d) {
   if (boss?.active) cam += ((m.end + 4)*T-W-cam)*(1-Math.exp(-6*d));
   else cam += (clamp(p.x - 243 + p.u * 0.19, 0, (m.end + 4) * T - W) - cam) * (1 - Math.exp(-7 * d));
 }
+function activateButton(button) {
+  if (!button) return;
+  const menu=state!=="play";
+  const balance=save.wallet;
+  button.run();
+  if (menu && save.wallet===balance) fx("select");
+}
 function action(k) {
   if (launchAt >= 0 || state === "dying" || waitingForResults()) return;
   if (k === "M") mute();
@@ -482,7 +504,7 @@ function action(k) {
       const sign = ["DOWN", "RIGHT", "S", "D"].includes(k) ? 1 : -1;
       keyboardFocus = true;
       focusIndex = (focusIndex + options.length + sign) % options.length;
-    } else if (["ENTER", "SPACE"].includes(k)) options[focusIndex]?.run();
+    } else if (["ENTER", "SPACE"].includes(k)) activateButton(options[focusIndex]);
   }
 }
 let ctx, tex;
@@ -589,6 +611,7 @@ function readPad() {
     up:down(12), down:down(13), jump:down(0), run:down(5), use:down(3), fire:down(2)||down(7),
     pause:down(9), back:down(1)};
   for (const k in next) if (next[k] && !pad[k]) {
+    if (!ac) unlock();
     activeInput("pad");
     if (captureKey) { if (k === "back") captureKey=null; continue; }
     if (state === "play" && k === "fire") attack();
@@ -661,7 +684,7 @@ function create() {
     if (lastScreen!==state) return;
     const button = buttons.find((b) => b.hit(q));
     if (launchAt >= 0) return;
-    if (button) button.run();
+    if (button) activateButton(button);
     else if (state === "layout") grabPad(q);
     else if (state === "play" && q.wasTouch) pressPad(q);
     else if (state === "play" && q.x >= 0 && q.x < W && q.y >= 0 && q.y < H) attack();
@@ -691,6 +714,11 @@ function update(_, ms) {
   if (state==="quests" || state==="menu") refreshQuestDay();
   readPad();
   updatePads();
+  if (state==="play" && impactPause>0) {
+    const held=Math.min(impactPause,d);
+    impactPause-=held;
+    d-=held;
+  }
   progress(d);
   for (let left = d; left > 0 && state === "play"; left -= 1 / 120) step(Math.min(left, 1 / 120));
   if (state === "play" || state === "dying")
@@ -700,7 +728,8 @@ function update(_, ms) {
       o.v += 300 * d;
       return (o.life -= d) > 0;
     });
-  music();
+  if (hitLabels.length) hitLabels=hitLabels.filter(hit=>time-hit.start<hit.duration);
+  music(Math.min(0.05,ms/1000));
   buttons = [];
   if (lastScreen !== state) {
     if (state !== "play") pressedCodes.clear();

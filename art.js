@@ -48,10 +48,28 @@ const glyphs = [
 const fontRows = glyphs.map(glyph =>
   Array.from({length: 7}, (_, j) => parseInt(glyph.slice(j * 2, j * 2 + 2), 16)),
 );
+// Intermediate 8 x 11 menu glyphs. Align strokes to whole pixels.
+const menuX=[0,2,3,5,6,8],menuY=[0,1,3,5,6,8,10,11];
+const compactX=[0,1,2,4,5,6],compactY=[0,1,3,4,5,6,8,9];
+function menuTextWidth(text) { return String(text).length*10-2; }
 function label(str, x, y, s = 1, c = cream, pad = 0) {
   str = String(str);
+  if (s==="compact" || (s===2 && !pad && state!=="play" && state!=="dying")) {
+    const small=s==="compact", xs=small?compactX:menuX, ys=small?compactY:menuY;
+    x=R(x-(small?str.length*7-1:menuTextWidth(str))/2);
+    if (!small) y+=2;
+    for (const ch of str) {
+      const glyph=fontRows[letters.indexOf(ch)];
+      if (glyph) for(let j=0;j<7;j++) for(let i=0;i<5;i++) {
+        if(glyph[j] & (16>>i)) rect(x+xs[i],y+ys[j],
+          xs[i+1]-xs[i],ys[j+1]-ys[j],typeof c==="function"?c(j):c);
+      }
+      x+=small?7:10;
+    }
+    return;
+  }
   // A single dark baseline keeps small captions readable over scenery.
-  const shade=s===1 && !pad && c!==ink;
+  const shade=state!=="menu" && s===1 && !pad && c!==ink;
   x = R(x - ((str.length * 6 - 1) * s) / 2);
   for (let ch of str) {
     let glyph = fontRows[letters.indexOf(ch)];
@@ -79,48 +97,51 @@ function panel(x, y, w, h, c, r = 4) {
   rect(x + 2, y + 2, w - 4, h - 4, c);
 }
 let pointer, purchaseFlash;
-function priceFace(amount, x, y, w, hot) {
-  const ready = typeof amount==="string" || save.wallet >= amount;
+// Coin purchases and free rewards share a beveled frame, with distinct faces.
+const claimButton = Symbol("CLAIM");
+function rewardFace(action, x, y, w, hot) {
+  const claim = action === claimButton;
   const left = R(x - w / 2);
-  const title = String(amount);
-  const symbol = R(x - title.length * 6 - 5);
-  if (!ready) {
+  if (!claim && save.wallet < action) {
+    const title = String(action);
     panel(left, y - 13, w, 30, "#363e4a");
     panel(left, y - 14, w, 28, hot ? "#d5dce1" : "#858e9a");
     panel(left + 2, y - 12, w - 4, 24, hot ? "#606975" : "#505966");
     rect(left + 6, y - 11, w - 12, 2, "#77808b");
-    sprite(
-      ["..ggg..", ".g...g.", ".g...g.", "ggggggg", "ggg.ggg", "ggg.ggg", "ggggggg"],
-      symbol - 7,
-      y - 7,
-      { g: "#c0c8d1" },
-      2,
-    );
+    sprite(["..ggg..",".g...g.",".g...g.","ggggggg","ggg.ggg","ggg.ggg","ggggggg"],
+      x - title.length * 5 - 12, y - 7, {g:"#c0c8d1"}, 2);
     label(title, x + 11, y - 7, 2, "#e0e4ea");
     return;
   }
-  const phase = t * 3 + x * 0.03 + y * 0.05;
+  const clock = save.reduceMotion ? 0 : t;
+  const phase = clock * 3 + x * 0.03 + y * 0.05;
   const glow = hot ? 4 : 2 + R(Math.sin(phase));
-  panel(left - glow, y - 14 - glow, w + 2 * glow, 31 + glow * 2, "#ffb92838", 6);
-  panel(left, y - 12, w, 30, "#bf581c");
-  panel(left, y - 14, w, 29, hot ? "#ffffff" : "#ffed83");
-  panel(left + 2, y - 12, w - 4, 25, hot ? "#ffe969" : "#ffcb33");
-  rect(left + 4, y + 6, w - 8, 6, "#ffa71a");
-  rect(left + 5, y - 11, w - 10, 3, "#ffef86");
-  // Sweep the highlight behind the price so the digits stay readable.
-  const beam = R(((t * 0.52 + x * 0.003 + y * 0.002) % 1) * (w + 120)) - 30;
-  for (let j = 0; j < 11; j++) {
-    const dx = beam - j;
-    if (dx > 4 && dx < w - 16) rect(left + dx, y - 10 + j * 2, 10, 2, "#fff9bc77");
+  panel(left-glow,y-14-glow,w+2*glow,31+glow*2,claim?"#ff896644":"#ffb92838",6);
+  panel(left,y-12,w,30,claim?"#a22c28":"#bf581c");
+  panel(left,y-14,w,29,hot?"#ffffff":claim?"#ffdf9b":"#ffed83");
+  const face = claim ? (hot?"#ffc585":"#ffad68") : hot?"#ffe969":"#ffcb33";
+  panel(left+2,y-12,w-4,25,face);
+  rect(left+4,y+6,w-8,6,claim?"#e96d48":"#ffa71a");
+  rect(left+5,y-11,w-10,3,claim?"#ffda9c":"#ffef86");
+  if (!save.reduceMotion) {
+    const beam = R(((clock * 0.52 + x * 0.003 + y * 0.002) % 1) * (w + 120)) - 30;
+    for (let j = 0; j < 11; j++) {
+      const dx = beam - j;
+      if (dx > 4 && dx < w - 16) rect(left + dx, y - 10 + j * 2, 10, 2, "#fff9bc77");
+    }
   }
-  sprite(
-    ["..bbb..", ".bgggb.", "bgwwggb", "bgwaggb", "bgwaggb", "bgggggb", ".baaab.", "..bbb.."],
-    symbol - 7,
-    y - 8,
-    { b: "#9a460d", g: "#ffb300", w: "#fffac2", a: "#d5730d" },
-    2,
-  );
-  label(title, x + 11, y - 7, 2, "#56250c");
+  if (claim) {
+    label("CLAIM",x,y-7,2,"#481520");
+    for (const side of [-1,1]) {
+      const cx=x+side*R(w/2-13);
+      star(cx,y,"#d4491c",1.55);
+      star(cx,y,"#fff8cc",1.1+side*0.2*Math.sin(phase));
+    }
+  } else {
+    const title=String(action);
+    drawCoin(R(x-title.length*5-5),y,false);
+    label(title,x+11,y-7,2,"#56250c");
+  }
   star(left + 5, y + 7, cream, 0.7 + 0.25 * Math.sin(phase));
   star(left + w - 5, y - 10, "#fffdea", 1 + 0.4 * Math.cos(phase));
 }
@@ -160,12 +181,13 @@ let recentPurchase;
 function button(name, x, y, w, run, bright = false, icon = false) {
   // The hit area never moves when the face lifts or presses down.
   const baseY = y;
-  const hit = (q) => Math.abs(q.x - x) < w / 2 && q.y >= baseY - 16 && q.y <= baseY + 18;
+  const hitWidth = w - 4;
+  const hit = (q) => Math.abs(q.x - x) < hitWidth / 2 && q.y >= baseY - 16 && q.y <= baseY + 18;
   const selected = keyboardFocus && buttons.length === focusIndex;
   const hovered = !keyboardFocus && hit(pointer);
   const hot = selected || hovered;
   const price = typeof name === "number";
-  const claim = name==="CLAIM";
+  const claim = name===claimButton;
   const screen=state;
   const activate = () => {
     if (state!==screen) return;
@@ -177,10 +199,10 @@ function button(name, x, y, w, run, bright = false, icon = false) {
     if ((price && save.wallet < before) || (claim && save.wallet > before)) purchaseFlash = { x, y: baseY, start: t, screen: state };
   };
   buttons.push({ hit, run: activate, option: true });
-  w -= 4;
+  w -= 10;
   if (price || claim) {
     const lift = hot && (claim || save.wallet >= name) ? (pointer.isDown ? 1 : -1) : 0;
-    return priceFace(name, x, baseY + lift, w, hot);
+    return rewardFace(name, x, baseY + lift, w, hot);
   }
   const isBack = name === "BACK",
     a = x - w / 2;
@@ -201,11 +223,11 @@ function button(name, x, y, w, run, bright = false, icon = false) {
   const shine = red ? "#ff9091" : bright ? "#fff2a9" : "#6393ac";
   const pressed = hovered && pointer.isDown;
   y += pressed ? 2 : hot ? -1 : 0;
-  panel(a, baseY - 12, w, 29, red ? "#7d253b" : bright ? "#ab6226" : "#162e49", 5);
-  panel(a, y - 14, w, 28, rim, 5);
-  panel(a + 2, y - 12, w - 4, 24, face);
-  rect(a + 6, y - 11, w - 12, 2, shine);
-  rect(a + 5, y + 9, w - 10, 1, "#0d1b3322");
+  panel(a, baseY - 10, w, 25, red ? "#7d253b" : bright ? "#ab6226" : "#162e49", 5);
+  panel(a, y - 12, w, 24, rim, 5);
+  panel(a + 2, y - 10, w - 4, 20, face);
+  rect(a + 6, y - 9, w - 12, 2, shine);
+  rect(a + 5, y + 8, w - 10, 1, "#0d1b3322");
   if (hot && w >= name.length * 12 + 20) {
     rect(a + 4, y - 3, 2, 5, c);
     rect(a + w - 6, y - 3, 2, 5, c);
@@ -214,14 +236,14 @@ function button(name, x, y, w, run, bright = false, icon = false) {
   if (isBack)
     sprite(
       ["...w....", "..ww....", ".ww.....", "wwwwwwww", ".ww.....", "..ww....", "...w...."],
-      x - 35,
-      y - 8,
+      x - 30,
+      y - 7,
       { w: cream },
       2,
     );
   if (icon)
     for (let i = 0; i < 6; i++)
-      rect(x - name.length * 6 - 10 + i * 2, y - 9 + i * 1.4, 2, 16 - i * 2.8, c);
+      rect(x - name.length * 5 - 10 + i * 2, y - 9 + i * 1.4, 2, 16 - i * 2.8, c);
 }
 // Hand-drawn, 14-pixel emblems for the home screen.
 const homeEmblems = {
@@ -248,6 +270,11 @@ function homeIcon(id,x,y) {
     }
   });
 }
+function rewardDot(x,y) {
+  disc(x,y,8,ink);
+  disc(x,y,6,gold);
+  label("!",x,y-4,1,ink);
+}
 function homeButton(id,name,x,y,run,colors,side=false,ready=false) {
   const w=side?(mobileScreen?62:54):(mobileScreen?202:190);
   const h=side?(mobileScreen?50:46):(mobileScreen?38:34);
@@ -268,17 +295,12 @@ function homeButton(id,name,x,y,run,colors,side=false,ready=false) {
   if (side) {
     homeIcon(id,x,y-5+lift);
     label(name,x,y+10+lift,1,cream);
-    if(ready) {
-      disc(left+w-5,dy+5,8,ink);
-      disc(left+w-5,dy+5,6,gold);
-      label("!",left+w-5,dy+1,1,ink);
-    }
+    if(ready) rewardDot(left+w-5,dy+5);
     return;
   }
   const text=id==="arcade"?ink:cream;
   panel(left+4,dy+(h-26)/2,31,26,"#14263b44");
   homeIcon(id,left+20,y+lift);
-  label(name,x+10,y-6+lift,2,edge);
   label(name,x+10,y-8+lift,2,text);
   for(let j=-4;j<=4;j++) rect(left+w-13-Math.abs(j),y+j+lift,3,1,text);
 }
@@ -329,10 +351,7 @@ function menu() {
     disc(i * 10, 333 + Math.sin(i * 0.18 - 2) * 9, 15 + R(noise(i) * 12), "#102a3c");
   const x = 223;
   for (let [dy, pad, c] of [
-    [6, 4, ink],
-    [2, 4, ink],
     [0, 3, ink],
-    [3, 1, "#d56a33"],
     [0, 1, (j) => (j < 4 ? cream : j === 4 ? "#ffe594" : "#ffce48")],
   ])
     label("MOSSBOUND", W / 2, 26 + dy, 4, c, pad);
@@ -353,7 +372,7 @@ function menu() {
     state="settings";
   },["#365d7d","#203b5b","#7fbad5"]);
   const slate=["#244560","#142d49","#5589a4"];
-  homeButton("shop","SHOP",44,80,()=>state="shop",slate,true);
+  homeButton("shop","SHOP",44,80,()=>state="shop",slate,true,roster.some(skinReady));
   homeButton("map","MAP",44,141,()=>{
     mapPage=Math.floor(save.open/3);
     state="levels";
@@ -372,14 +391,49 @@ function menu() {
   for (let i = 0; i < (save.reduceMotion ? 0 : save.quality*18); i++)
     rect((noise(i) * W + t * 7) % W, (noise(i + 6) * H + t * 4) % H, 2, 2, "#ffffafbb");
 }
+// Stamp the coin once at each angle. The rim stays bright even edge-on.
+const coinArt=[
+  "....kkkkk....",
+  "..kkwwwwwkk..",
+  ".kwwhhhhhygk.",
+  ".kwhgoooogak.",
+  "kwhgoyhyyoagk",
+  "kwhoyhwhyyogk",
+  "khgohwwwhooak",
+  "khgoyhwhyoogk",
+  "kygoyyhygooak",
+  "kyagoyygoagak",
+  ".kgagoooagak.",
+  ".kaggyyygack.",
+  "..kcaagaack..",
+  "...kkccckk...",
+  ".....kkk....."
+];
+const coinFrames=new Map();
+function drawCoin(x,y,spin) {
+  const phase=t*4+x*0.015;
+  const width=spin && itemMotion() ? [3,5,9,11,13,13,13][R(Math.abs(Math.cos(phase))*6)] : 13;
+  if (!coinFrames.has(width)) {
+    const pal={k:"#592339",c:"#ad451b",a:"#ec7810",o:"#c4550c",g:"#ffb414",y:"#ffe241",h:"#fff78a",w:"#fffde1"};
+    const tile=document.createElement("canvas");
+    tile.width=width; tile.height=15;
+    const pen=tile.getContext("2d");
+    coinArt.forEach((row,j)=>{
+      for(let i=0;i<width;i++){
+        const key=row[R(i*12/(width-1))];
+        if (key===".") continue;
+        pen.fillStyle=pal[width<=5 && j>0 && j<13 ? (i===0 || i===width-1?"k":i===1?"h":"g") : key];
+        pen.fillRect(i,j,1,1);
+      }
+    });
+    coinFrames.set(width,tile);
+  }
+  ctx.drawImage(coinFrames.get(width),R(x)-(width>>1),R(y)-7);
+  if (spin && itemMotion() && save.quality===2 && Math.cos(phase)>0.97) star(x-4,y-5,cream,0.8);
+}
 function pickup(x, y, type, spinning = false) {
   if (type === 0) {
-    const w = spinning && save.quality && !save.reduceMotion ? R(3 + 2 * Math.sin(t * 6 + x * 0.02)) : 5;
-    if (spinning) rect(x - w - 1, y - 7, w * 2 + 2, 14, "#642e42");
-    rect(x - w, y - 6, w * 2, 12, "#a04a26");
-    rect(x - w, y - 6, w * 2, 10, gold);
-    rect(x - w + 1, y - 5, 2, 7, cream);
-    rect(x + 1, y - 3, 1, 6, "#de7a21");
+    drawCoin(x,y,spinning);
   } else if (type === 1) {
     if (spinning) disc(x, y, 10, "#18205bbd");
     sprite(
@@ -433,53 +487,56 @@ function drawLift(b) {
     }
 }
 
-// Two-pixel sprites share a dark rim and hot highlights across palettes.
-const hazardArt = {
-  desert: ["#0ec987","#086453","#aeff72",
-    "....rr...","...khhk..","...khak.r","rk.khak.k","khkkhakak","kaakhadak","kddkhadkk",".kkkhak..","...khak..","..kadddk."],
-  horror: ["#64efff","#6c48cc","#e1ffff",
-    "...hhh...","..haaah..",".haaaaah.",".akaaaka.",".akkkkka.",".adrkrda.",".aakkkaa.","kadadadak",".add.dda.","..d...d.."],
-  moon: ["#b591b6","#673855","#ffdc87",
-    "...hhh...",".hhaaahh.","hhaaardah","hhaddhrdh","haadhddah","haahraddh","hdrhddadh",".hdddddh.","..hhhhh..","........."],
-  ember: ["#ff711c","#bb1746","#fff184",
-    "....h....","....a....","...ha..a.","..ahaa.a.",".aahhaaa.",".aahhhaa.","daahhhaad","dahhhhaad",".daaaaad.","..ddddd.."],
-  rune: ["#e771ff","#7826be","#fff7da",
-    "....h....","...hah...","..hakad..",".hakrkad.","hakrhrkad",".dakrkad.","..dakdd..","...dad...","....d....","........."],
-  festival: ["#ff3454","#a71b56","#fff78e",
-    "...kkk...","..hkkkh..",".kaaaaak.","kahhahhak","kakakakak","kahahahak",".kaaaaak.","..kkkkk..","...hhh...","...rar..."],
-  ice: ["#36ccff","#3461d5","#eeffff",
-    ".....h...","....hh...","..h.ha...","..h.ha.h.",".hh.hahh.",".hahhaah.","dhahahad.","dhaaahad.","daaaadadd","ddddddddd"],
-  lava: ["#ff5218","#6c2546","#ffef5b",
-    "..h......",".....a...","...a.....","..aaa..h.",".ahhaaa..","kahhahhak","kaahahhak","kdhaaaadk","kddahaddk","kkddaddkk"],
-  marsh: ["#de4488","#762557","#e6ff76",
-    ".h.....h.","ahh...hha","aahh.hhaa","dahhhhhad","daakkkaad",".daaaaad.","..ddddd..","h...a...h",".hhadahh.","..ddddd.."],
-  forge: ["#b5c9d8","#586182","#ffffff",
-    "....hh...","hh.hha.h.","ahhaaahhh",".haakaa..","haakrkaah","..aakaaa.", "aaaaaaaad",".a.aad.dd","...dd....","........."],
-  aurora: ["#51ffda","#4050c0","#fffccc",
-    ".....hh..","....hh...","...hh....","..hhhhh..","....hh...","...hh....","..hh.....",".aaaaaaa.","kddhhdddk","kaaaaaaak"],
-  crown: ["#ffae28","#b74239","#fff6af",
-    "....h....","h..hhh..h","hh.hah.hh","haahhhaah","haaaaaaah","daakrkaad",".daaraad.",".daaaaad.",".hhhhhhh.",".ddddddd."]
+// Keep the dark outline and bright cutting edge on every terrain palette.
+const spikePalettes = {
+  thorn:    {k:"#141e24",w:"#ffffdc",h:"#e0fa79",r:"#80bf39",d:"#276239"},
+  ember:    {k:"#280f23",w:"#ffffd2",h:"#ffce59",r:"#ff5627",d:"#a42727"},
+  rune:     {k:"#17102d",w:"#fffaff",h:"#e5cbff",r:"#ae80f4",d:"#563195"},
+  desert:   {k:"#341829",w:"#fffbd2",h:"#ffe08a",r:"#e5883e",d:"#903731"},
+  festival: {k:"#34142e",w:"#fff7ce",h:"#ffcf62",r:"#ff4863",d:"#971c47"},
+  ice:      {k:"#0d2245",w:"#ffffff",h:"#c0faff",r:"#64d7ff",d:"#2a63b2"},
+  horror:   {k:"#180d21",w:"#ffead4",h:"#ffa39d",r:"#ec3155",d:"#8c1745"},
+  lava:     {k:"#210f22",w:"#fff8cb",h:"#ffb743",r:"#ff3e1d",d:"#861632"},
+  moon:     {k:"#16132e",w:"#ffffff",h:"#eae7ff",r:"#adacee",d:"#594f9c"},
+  marsh:    {k:"#122124",w:"#fffed2",h:"#e7ff72",r:"#8bdb4c",d:"#2e7260"},
+  forge:    {k:"#26192a",w:"#fff4cb",h:"#ffd478",r:"#dc8343",d:"#8b4234"},
+  aurora:   {k:"#101d38",w:"#ffffff",h:"#a4fff8",r:"#2be2bd",d:"#4160a6"},
+  crown:    {k:"#251435",w:"#fffbd5",h:"#ffe082",r:"#f7ad31",d:"#953979"}
 };
-function drawHazard({kind, x, y, count}) {
-  if (kind === "thorn") {
-    for (let i = 0; i < count * 2; i++) {
-      const cx = x - count * 9 + i * 9 + 4;
-      for (let j = 0; j < 5; j++) {
-        const top = y - 5 + j * 3;
-        rect(cx - j - 1, top - 1, 2 * j + 3, 4, "#620e43");
-        rect(cx - j, top, 2 * j + 1, 3, "#ff184d");
-        rect(cx - j, top, j + 1, 3, j < 2 ? cream : "#ff9266");
-      }
-    }
+const spikeBlade=[
+  "....k....","...kwk...","...kwk...","..kkwkk..","..kwhdk..","..kwhdk..",
+  ".kkwhrkk.",".kwhrrdk.",".kwhrrdk.",".khrrrdk.","kkhrrrdkk","kwhrrrddk",
+  "khrrrdddk","krrrddddk","kkkkkkkkk"
+];
+const spikedTrap=[
+  "..........k..........",".........kwk.........","..kk.....kwk.....kk..",
+  "..kwkk..kwhdk..kkwk..","...kwrkkkrrrkkkrdk...","...kkrdrddddddrdkk...",
+  ".....kdkkkkkkkdk.....","....krkkrrrrrkkdk....","...kkdkrkwwwkrkdkk...",
+  ".kkwrkkrkwwwkrkkdrkk.","kwhhrdkrkkwkkrkdrhhwk",
+  ".kkdrkkrkkkkkrkkrwkk.","...kkdkrkkwkkrkdkk...","....krkkrrrrrkkdk....",
+  ".....kdkkkkkkkdk.....","...kkrdrddddddrdkk...","...khrkkkrrrkkkrdk...",
+  "..kwkk..kdhwk..kkwk..","..kk.....kwk.....kk..",".........kwk.........",
+  "..........k.........."
+];
+function drawHazard({kind,x,y,count}) {
+  const colors=spikePalettes[kind] || spikePalettes.thorn;
+  if (["moon","rune","forge","horror"].includes(kind)) {
+    sprite(spikedTrap,x-10,y-10,colors);
     return;
   }
-  const [a,d,h,...rows] = hazardArt[kind];
-  for (let i = 0; i < count; i++) {
-    const cx = x + (i - (count - 1) / 2) * T;
-    if (kind === "moon") disc(cx, y, 12, "#ff794744");
-    if (kind === "horror" || kind === "aurora") disc(cx, y, 13, a + "35");
-    sprite(rows, cx - 9, y - 10, {a,d,h,k:"#321535",r:"#ff2852"}, 2);
+  const left=x-count*9, top=y-(kind==="thorn"?5:8);
+  for(let i=0;i<count*2;i++) {
+    const a=left+i*9;
+    sprite(spikeBlade,a,top,colors);
+    if(kind==="thorn") continue;
+    rect(a,y+4,9,3,colors.k);
+    rect(a+1,y+4,7,3,colors.d);
+    rect(a+1,y+4,3,2,colors.r);
   }
+  // Extend the bases down to the floor, including short grass spikes.
+  rect(left-1,y+7,count*18+2,5,colors.k);
+  for(let a=left;a<left+count*18;a+=6)
+    for(let j=0;j<3;j++) rect(a+2-j,y+8+j,3,1,colors.h);
 }
 function paintTerrain(b) {
   if (!b.thin) {
@@ -606,6 +663,15 @@ function world() {
     ctx.globalAlpha = 1;
   }
   drawWeapons();
+  for (const hit of hitLabels) {
+    const u=(time-hit.start)/hit.duration;
+    if (u<0 || u>=1) continue;
+    const y=hit.y-22*u*(2-u);
+    ctx.globalAlpha=Math.min(1,(1-u)*4);
+    label(hit.text,hit.x,y,1,ink,1);
+    label(hit.text,hit.x,y,1,hit.color);
+    ctx.globalAlpha=1;
+  }
   for (let o of particles) rect(o.x, o.y, 3, 3, o.c);
   ctx.restore();
   itemOverlay();
@@ -682,6 +748,9 @@ function drawStatus() {
     label(value + "/" + max, 119, y);
   }
   hudPlate(151, 8, 55, 35);
+  // The HUD clock continues across vault transitions, unlike level time.
+  const age=t-coinPulse;
+  if (itemMotion() && age>=0 && age<0.21) itemRing(164,18,7+25*age,gold,1);
   pickup(164, 18, 0);
   label(stats.coins, 187, 15, 1, gold);
   pickup(164, 33, 1);
@@ -743,6 +812,7 @@ function draw(q) {
     }
   }
   purchaseEffects();
+  drawRewards();
   if (!save.reduceMotion && state === "play" && arrival && !arrival.revived && t - arrival.at < 0.2) {
     const w = W / 2 * (1 - (t - arrival.at) / 0.2) ** 3;
     rect(0, 0, w, H, ink);

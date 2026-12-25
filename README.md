@@ -13,6 +13,10 @@ npm start
 
 Open `http://127.0.0.1:8080` in a browser.
 
+## Local files
+
+Browser checks save screenshots in `test-results/screenshots/`. Archived screenshots and downloaded asset packs stay in `local-archive/`. Both folders are ignored by Git.
+
 ## Controls
 
 - Move with A/D or the arrow keys

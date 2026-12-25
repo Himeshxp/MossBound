@@ -3,10 +3,16 @@ const fs = require("node:fs");
 const supported =
   /^(?:game[-_ ])?(bomb|start|purchase|coin|boss|item|treasure|achievement|jump|hit|stomp|win|bell|crack|down|swing|arrow|pistol|sniper)(?:[-_ ].*)?\.(mp3|mpeg|wav|ogg|m4a)$/i;
 const files = {};
+const aliases = {
+  "home-bgmusic-main.mp3":"home", "bgmusic-forlevels.mp3":"level",
+  "bgmusic-1.mp3":"shop", "menu-boost.wav":"select",
+  "coin_sound_effect.mp3":"claim", "single-coin-sound.mp3":"coin",
+  "mob-defeat.wav":"defeat"
+};
 for (const name of fs.readdirSync("sound_effects").sort()) {
-  const key = name.match(supported)?.[1].toLowerCase()
+  const key = aliases[name] ?? name.match(supported)?.[1].toLowerCase()
     ?? (/treasure/i.test(name) ? "treasure" : /^achiev/i.test(name) ? "achievement" : null);
-  if (key) files[key] = "sound_effects/" + encodeURIComponent(name);
+  if (key) files[key] = "sound_effects/" + encodeURIComponent(name) + (key==="defeat" ? "?v=2" : "");
 }
 fs.writeFileSync(
   "sound-files.js",

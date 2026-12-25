@@ -3,17 +3,29 @@ for (const [id, path] of Object.entries(soundFiles)) {
   samples[id] = new Audio(path);
   samples[id].preload = "auto";
 }
-const gain = { bomb: 0.48, purchase: 0.63, start: 1, boss: 0.26, item: 0.32, coin: 0.25, treasure: 0.5, achievement: 0.65 };
+// Matched by active loudness, leaving headroom for overlapping pickups.
+const gain = {
+  home:0.17, level:0.16, shop:0.21, boss:0.27,
+  bomb:0.32, purchase:0.43, start:1, item:0.19, coin:0.32,
+  treasure:0.30, achievement:0.83, select:0.92, claim:0.33, defeat:0.28
+};
+const tracks=["home","level","shop","boss"];
+const mix={home:0,level:0,shop:0,boss:0};
+const coinPool=[samples.coin,...Array.from({length:3},()=>samples.coin.cloneNode())];
+let ac, coinVoice=0, chain=0, lastCoin=-1, lastClick=-1, lastDefeat=-1;
 function syncVolume() {
-  for (const [id, sample] of Object.entries(samples)) {
-    sample.muted = !!save.mute;
-    sample.volume = ((id === "boss" ? save.music : save.volume) / 10) * (gain[id] ?? 1);
+  for (const [id,sample] of Object.entries(samples)) {
+    sample.muted=!!save.mute;
+    if (!tracks.includes(id)) sample.volume=(save.volume/10)*(gain[id]??1);
+  }
+  for (const coin of coinPool) {
+    coin.muted=!!save.mute;
+    coin.volume=samples.coin.volume;
   }
 }
-let ac,
-  next = 0,
-  beat = 0;
+let blockedTrack;
 function unlock() {
+  if (blockedTrack) { mix[blockedTrack]=0; blockedTrack=null; }
   if (!ac) {
     ac = new AudioContext();
     syncVolume();
@@ -29,7 +41,7 @@ function mute() {
 function tone(f, len, vol, type = "triangle", delay = 0, end = f, song = false) {
   const volume = song ? save.music : save.volume;
   if (!ac || save.mute || !volume) return;
-  vol *= (volume / 10) * (song ? 1 : 2);
+  vol *= (volume / 10) * (song ? 1 : 0.72);
   let a = ac.createOscillator(),
     g = ac.createGain(),
     s = ac.currentTime + delay;
@@ -44,11 +56,29 @@ function tone(f, len, vol, type = "triangle", delay = 0, end = f, song = false) 
   a.stop(s + len + 0.01);
 }
 function fx(id) {
-  const sample = samples[id];
-  if (sample && !sample.error && !save.mute && save.volume !== 0) {
-    sample.currentTime = 0;
-    sample.play().catch(() => synth(id));
-  } else synth(id);
+  if (save.mute || !save.volume || !ac) return;
+  const now=ac.currentTime;
+  if (id==="select") {
+    if (now-lastClick<0.055) return;
+    lastClick=now;
+  }
+  if (id==="defeat") {
+    if (now-lastDefeat<0.07) return;
+    lastDefeat=now;
+  }
+  let sample=samples[id];
+  if (id==="coin") {
+    if (now-lastCoin<0.035) return;
+    chain=now-lastCoin<0.43 ? Math.min(chain+1,6) : 0;
+    lastCoin=now;
+    sample=coinPool[coinVoice++%coinPool.length];
+    sample.preservesPitch=false;
+    sample.playbackRate=1+chain*0.045;
+  }
+  if (sample && !sample.error) {
+    sample.currentTime=0;
+    sample.play().catch(()=>{});
+  } else if (id!=="defeat" && id!=="claim") synth(id);
 }
 function synth(id) {
   if (id === "bomb") id = "hit";
@@ -84,43 +114,38 @@ function synth(id) {
       win: [523, 659, 784, 1046, 784, 1046, 1318, 1568],
     })[id].forEach((f, i) => tone(f, 0.38, 0.16, "triangle", i * (id === "coin" ? 0.065 : 0.115)));
 }
-let battlePlaying = false;
-function music() {
-  const track = samples.boss;
-  const battle = !!(track && !track.error && state === "play" && boss?.active && boss.hp);
-  if (battle !== battlePlaying) {
-    battlePlaying = battle;
-    if (battle) {
-      syncVolume();
-      track.loop = true;
-      track.play().catch(() => {});
-    } else {
-      track.pause();
-      if (!["pause","itemDetail"].includes(state)) track.currentTime = 0;
+function music(d) {
+  const paused=["pause","dying","revive","over","won","activityResult"].includes(state) ||
+    (["settings","layout","keyboard"].includes(state) && back==="pause");
+  const gameplay=["play","between","recovery"].includes(state);
+  const shopping=["shop","armory","tune","training","itemDetail"].includes(state);
+  const target=paused || save.mute || !save.music || document.hidden ? null :
+    gameplay ? (state==="play" && boss?.active && boss.hp ? "boss":"level") :
+    shopping ? "shop":"home";
+  for (const id of tracks) {
+    const track=samples[id];
+    if (!track || track.error) continue;
+    const active=id===target && blockedTrack!==id;
+    const previous=mix[id];
+    mix[id]=active ? Math.min(1,previous+d*2.5) : Math.max(0,previous-d*4);
+    if (active && !previous) {
+      track.loop=true;
+      track.volume=0;
+      track.play().catch(error=>{
+        if (error.name!=="AbortError") blockedTrack=id;
+        mix[id]=0;
+      });
     }
+    if (mix[id] || previous) track.volume=mix[id]*gain[id]*save.music/10;
+    if (!mix[id] && previous) track.pause();
   }
-  if (
-    !ac ||
-    (battle && !track.paused) ||
-    (samples.start?.paused === false && samples.start.currentTime < 0.9) ||
-    ["pause",  "itemDetail", "won", "over", "dying", "revive"].includes(state) ||
-    ac.currentTime < next
-  )
-    return;
-  const root = [
-      [0, 7, 9, 5, 0, 4, 5, 7],
-      [2, 5, 9, 7, 2, 0, 5, 7],
-      [9, 5, 2, 4, 9, 7, 5, 4],
-    ][theme][beat >> 3],
-    freq = (n) => 220 * 2 ** ((n + (level ? 0 : 3)) / 12);
-  const note = (f, len, volume, type) => tone(f, len, volume, type, 0, f, true);
-  if (beat % 4 === 0) note(freq(root - 12), 1, 0.13, "sine");
-  let n = [12, 19, 24, 19, 16, 19, 24, 26, 28, 24, 19, 16, 14, 16, 19, 21][beat % 16];
-  if (beat % 3 || beat % 8 === 0)
-    note(freq(n + ([9, 4].includes(root) && n === 16 ? -1 : 0)), 0.56, 0.055);
-  next = ac.currentTime + (level ? 0.163 : 0.19);
-  beat = (beat + 1) % 64;
 }
+document.addEventListener("visibilitychange",()=>{
+  if (document.hidden) for (const id of tracks) {
+    samples[id].pause();
+    mix[id]=0;
+  }
+});
 
 function statChime(row) {
   const pitch = [392, 494, 587, 784, 988][row - 1];

@@ -1,3 +1,4 @@
+require("node:fs").mkdirSync("test-results/screenshots",{recursive:true});
 const {chromium}=require("playwright-core");
 const assert=require("node:assert/strict");
 (async()=>{
@@ -22,7 +23,7 @@ const assert=require("node:assert/strict");
     await page.mouse.click(288,87);
     await screen("shop");
     await page.waitForTimeout(100);
-    await page.screenshot({path:"gear-tab.png"});
+    await page.screenshot({path:"test-results/screenshots/gear-tab.png"});
     await page.touchscreen.tap(151,144);
     await screen("itemDetail");
     assert.equal(await page.evaluate(()=>inspected),"shield");
@@ -51,17 +52,17 @@ const assert=require("node:assert/strict");
     await page.evaluate(()=>{state="shop";shopPage=2;gearPage=0});
     await screen("shop");
     const wallet=await page.evaluate(()=>save.wallet);
-    await page.screenshot({path:"item-gear.png"});
+    await page.screenshot({path:"test-results/screenshots/item-gear.png"});
     await page.mouse.click(151,144);
     await screen("itemDetail");
-    await page.screenshot({path:"item-detail.png"});
+    await page.screenshot({path:"test-results/screenshots/item-detail.png"});
     assert.deepEqual(await page.evaluate(()=>[inspected,save.wallet,save.upgrades[0]]),["shield",wallet,0]);
     await page.keyboard.press("Escape");
     await screen("shop");
     await page.mouse.dblclick(151,214);
     await page.waitForTimeout(100);
     assert.equal(await page.evaluate(()=>save.upgrades[0]),1);
-    assert.equal(await page.evaluate(()=>save.wallet),wallet-180);
+    assert.equal(await page.evaluate(()=>save.wallet),wallet-810);
     for(let i=0;i<5;i++) {
       assert.equal(await page.evaluate(()=>gearPage),i);
       await page.touchscreen.tap(510,177);
@@ -70,10 +71,10 @@ const assert=require("node:assert/strict");
     await page.touchscreen.tap(151,144);
     await screen("itemDetail");
     await page.mouse.dblclick(287,270);
-    assert.deepEqual(await page.evaluate(()=>[save.wallet,save.reserved]),[wallet-246,"shield"]);
+    assert.deepEqual(await page.evaluate(()=>[save.wallet,save.reserved]),[wallet-1098,"shield"]);
     await page.reload();
     await screen("menu");
-    assert.deepEqual(await page.evaluate(()=>[save.upgrades[0],save.reserved,save.wallet]),[1,"shield",wallet-246]);
+    assert.deepEqual(await page.evaluate(()=>[save.upgrades[0],save.reserved,save.wallet]),[1,"shield",wallet-1098]);
     if(shopOnly) {
       // A second purchase stows the first. Switching and removing are free.
       await page.touchscreen.tap(44,80);
@@ -86,7 +87,7 @@ const assert=require("node:assert/strict");
       await page.touchscreen.tap(151,144);
       await screen("itemDetail");
       await page.mouse.dblclick(286,270);
-      assert.deepEqual(await page.evaluate(()=>[save.reserved,save.storedItems,save.wallet]),["medkit",["shield"],wallet-270]);
+      assert.deepEqual(await page.evaluate(()=>[save.reserved,save.storedItems,save.wallet]),["medkit",["shield"],wallet-1188]);
       await page.waitForTimeout(360);
       await page.touchscreen.tap(286,270);
       assert(await page.evaluate(()=>!save.reserved && save.storedItems.includes("medkit")));
@@ -101,7 +102,7 @@ const assert=require("node:assert/strict");
       await page.touchscreen.tap(286,270);
       await page.reload();
       await screen("menu");
-      assert.deepEqual(await page.evaluate(()=>[save.reserved,save.storedItems,save.wallet]),["shield",["medkit"],wallet-270]);
+      assert.deepEqual(await page.evaluate(()=>[save.reserved,save.storedItems,save.wallet]),["shield",["medkit"],wallet-1188]);
       await page.evaluate(()=>{
         const saved=JSON.parse(localStorage.mossbound);
         delete saved.storedItems;
@@ -144,7 +145,7 @@ const assert=require("node:assert/strict");
     });
     await screen("play");
     await page.waitForTimeout(200);
-    await page.screenshot({path:"item-effects.png"});
+    await page.screenshot({path:"test-results/screenshots/item-effects.png"});
     assert.deepEqual(errors,[]);
     console.log("Item browser checks passed");
   } finally {await browser.close();}

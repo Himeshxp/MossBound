@@ -83,7 +83,7 @@ function monster(e) {
     y = R(e.y),
     flip = e.face < 0;
   const colors =
-    e.stun > 0 && Math.floor(e.stun * 18) % 2
+    (!save.reduceMotion && time<e.flashUntil) || e.stun > 0 && Math.floor(e.stun * 18) % 2
       ? { ...impColors, r: cream, d: gold, l: cream }
       : e.colors;
   ctx.save();
@@ -225,6 +225,17 @@ function damageEnemy(e, damage, fromAbove = false) {
   const crown = e === boss;
   if (crown && !fromAbove && (!e.open || e.safe > 0)) return;
   const hadArmor = armored(e);
+  e.flashUntil=time+0.085;
+  const dealt=Math.min(damage,e.hp);
+  const prior=hitLabels.at(-1);
+  if (prior?.enemy===e && time-prior.start<0.055) {
+    prior.amount+=dealt;
+    prior.text="-"+prior.amount;
+  } else if (save.quality && !save.reduceMotion) {
+    floatLabel(e.x,e.y-(crown?96:e.height+12),"-"+dealt,crown?"#ffd45a":"#fff8df");
+    Object.assign(hitLabels.at(-1),{enemy:e,amount:dealt});
+  }
+  if (!save.reduceMotion && (damage>=18 || e.hp<=damage)) impactPause=crown?0.045:0.025;
   e.hp = Math.max(0, e.hp - damage);
   burst(e.x, e.y - (crown ? 32 : 16), crown ? gold : "#ffe8ad", e.hp ? 7 : 16);
   if (!e.hp) {
@@ -245,6 +256,8 @@ function damageEnemy(e, damage, fromAbove = false) {
       notifyPlayer(e.name+" FALLS"+(isPractice()?"":"   "+paid+" COINS"));
     } else {
       e.dead = true;
+      fx("defeat");
+      burst(e.x,e.y-10,"#ffd861",9);
       earn((e.elite ? 9 : 3) + save.upgrades[5]);
     }
     return;

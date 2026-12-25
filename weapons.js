@@ -2,7 +2,7 @@
 const weapons = [
   {
     name: "BAT",
-    cost: 540,
+    cost: 2160,
     damage: 6,
     range: 36,
     delay: 0.23,
@@ -18,7 +18,7 @@ const weapons = [
   },
   {
     name: "BOW",
-    cost: 1140,
+    cost: 5580,
     damage: 9,
     range: 225,
     delay: 0.4,
@@ -42,7 +42,7 @@ const weapons = [
   },
   {
     name: "PISTOL",
-    cost: 2160,
+    cost: 10800,
     damage: 13,
     range: 320,
     delay: 0.3,
@@ -60,7 +60,7 @@ const weapons = [
   },
   {
     name: "SNIPER",
-    cost: 2760,
+    cost: 16200,
     damage: 19,
     range: 560,
     delay: 0.62,
@@ -78,7 +78,7 @@ const weapons = [
     ],
   },
   {
-    name:"SWORD",cost:840,damage:10,range:48,delay:0.31,speed:0,color:"#a8daff",
+    name:"SWORD",cost: 3960,damage:10,range:48,delay:0.31,speed:0,color:"#a8daff",
     pixels:[
       ".....kk...............",
       ".....kgkkkkkkkkkkkkk..",
@@ -90,7 +90,7 @@ const weapons = [
     ]
   },
   {
-    name:"SHOTGUN",cost:2460,damage:8,pellets:3,range:155,delay:0.66,speed:490,color:"#ffa27b",
+    name:"SHOTGUN",cost: 13500,damage:8,pellets:3,range:155,delay:0.66,speed:490,color:"#ffa27b",
     pixels:[
       ".........kk....k....k.",
       ".......kkbbkkkkkkkkkkk",
@@ -144,7 +144,14 @@ function equipWeapon(index) {
   persist();
   fx(buying ? "purchase" : "select");
 }
-const ratePrices = [72, 120, 180, 252, 336];
+const ratePrices = [288, 504, 756, 1080, 1440];
+function tuningPrice(i,stat,rank) {
+  const price=ratePrices[rank];
+  if (!price) return;
+  // Fire rate compounds with damage. Heavy shots and volleys gain 2-3 damage per rank.
+  const premium=stat===0 || (stat===3 && (i===2 || i===3 || weapons[i].pellets));
+  return premium ? price*1.25 : price;
+}
 let tuning = 0;
 function weaponValues(i, ranks = save.weaponRanks[i], fire = save.fireRanks[i]) {
   const w = weapons[i];
@@ -154,26 +161,27 @@ function weaponValues(i, ranks = save.weaponRanks[i], fire = save.fireRanks[i]) 
 function tune() {
   backdrop(weapons[tuning].name + " UPGRADES");
   wallet();
+  captionBox(288,68,430,191,166);
   const values = weaponValues(tuning);
   const ranks = [save.fireRanks[tuning], ...save.weaponRanks[tuning]];
-  ["ATTACKS / SEC","RANGE","KNOCKBACK",weapons[tuning].pellets?"PER PELLET":"DAMAGE"].forEach((name,j) => {
-    const y = 98+j*43, rank = ranks[j];
+  ["RATE / SEC","RANGE","KNOCKBACK",weapons[tuning].pellets?"PER PELLET":"DAMAGE"].forEach((name,j) => {
+    const y = 91+j*39, rank = ranks[j];
     const next = ranks.slice();
     next[j]++;
-    label(name,132,y-14,2,cream);
-    for (let k=0;k<5;k++) rect(88+k*18,y+4,15,6,k<rank?gold:"#537490");
+    label(name,143,y-13,2,cream);
+    for (let k=0;k<5;k++) rect(100+k*18,y+4,15,6,k<rank?gold:"#537490");
     const after = weaponValues(tuning,next.slice(1),next[0])[j];
-    label(rank===5 ? values[j] : values[j]+" TO "+after,282,y-7,2,"#90ffea");
-    button(ratePrices[rank] ?? "MAX",436,y,116,()=>upgradeRate(tuning,j));
+    label(rank===5 ? values[j] : values[j]+" TO "+after,292,y-7,2,"#90ffea");
+    button(tuningPrice(tuning,j,rank) ?? "MAX",436,y,116,()=>upgradeRate(tuning,j));
   });
-  label(t<feedbackUntil ? feedback : "UPGRADES APPLY TO THIS WEAPON",288,244,2,gold);
+  label(t<feedbackUntil ? feedback : "UPGRADES APPLY TO THIS WEAPON",288,240,2,gold);
   button("BACK",288,278,120,()=>state="armory");
 }
 const fireDelay = i => weapons[i].delay / (1 + 0.15 * save.fireRanks[i]);
 function upgradeRate(i, stat = 0) {
   const track = stat ? save.weaponRanks[i] : save.fireRanks;
   const slot = stat ? stat-1 : i;
-  const cost = ratePrices[track[slot]];
+  const cost = tuningPrice(i,stat,track[slot]);
   if (!cost || !save.owned.includes("weapon" + i)) return;
   feedbackUntil = t + 1.4;
   if (save.wallet < cost) {
@@ -190,7 +198,7 @@ function armory() {
   backdrop("ARMORY");
   button("BACK", 451, 48, 110, () => (state = "shop"));
   wallet();
-  label("AUTO FIRE IN SETTINGS",288,70,2,"#bceaff");
+  captionNote("AUTO FIRE IN SETTINGS",288,75,"#bceaff");
   const pages=armoryOrder.length/3;
   for (const dir of [-1,1]) pageArrow(288+dir*222,174,dir,()=>{
     armoryPage=(armoryPage+dir+pages)%pages;
@@ -200,7 +208,8 @@ function armory() {
     const x=151+137*slot, w=weapons[i],
       owned = save.owned.includes("weapon" + i),
       active = save.weapon === i;
-    panel(x - 64, 93, 128, 176, active ? "#216867" : ink);
+    captionBox(x,91,124,174);
+    if(active) panel(x-60,93,120,170,"#14534e");
     rect(x - 39, 96, 78, 2, w.color);
     const scale = 3;
     ctx.save();
@@ -221,14 +230,14 @@ function armory() {
       owned ? (active ? "REMOVE" : "EQUIP") : w.cost,
       x,
       207,
-      114,
+      106,
       () => equipWeapon(i),
       owned && !active,
     );
-    if (owned) button("TUNE",x,245,114,()=>{ tuning=i; feedbackUntil=0; state="tune"; });
+    if (owned) button("TUNE",x,245,106,()=>{ tuning=i; feedbackUntil=0; state="tune"; });
     else label("LOCKED", x, 238, 2, "#c7def6");
   }
-  label(t < feedbackUntil ? feedback : "WEAPONS   "+(armoryPage+1)+"/"+pages, 288, 276, 2, gold);
+  captionNote(t<feedbackUntil?feedback:"WEAPONS   "+(armoryPage+1)+"/"+pages,288,282);
 }
 // Trace a horizontal segment against solid terrain and live bodies.
 // Aiming may turn the player around, but never changes the shot height.
@@ -332,7 +341,11 @@ function drawWeapons() {
   if (!w.speed) {
     ctx.rotate(swing ? 0.65 - swing * 9 : -0.95);
     if (swing) ctx.scale(1.5, 1);
-  } else if (swing > 0.13) ctx.translate(-2, -1);
+  } else if (swing > 0.1 && !save.reduceMotion) {
+    const kick=(swing-0.1)*10*(w.pellets?4:w.speed>800?3:1.5);
+    ctx.translate(-kick,-1);
+    ctx.rotate(-kick*0.04);
+  }
   sprite(w.pixels, -1, -Math.floor(w.pixels.length / 2), weaponInk);
   if (swing > 0.14 && w.speed > 400) star(w.pixels[0].length + 1, 0, gold, 1);
   ctx.restore();

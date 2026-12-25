@@ -121,6 +121,7 @@ function setPref(key, value) {
 
 function keyboardPage() {
   backdrop("KEYBOARD");
+  captionBox(288,68,450,193);
   let row = 0;
   for (const [key,codes] of Object.entries(save.bindings)) {
     const x = row < 5 ? 64 : 295, y = 91 + 35*(row%5);
@@ -150,6 +151,7 @@ function keyboardPage() {
 const gameSizes=mobileScreen ? [60,70,80,85,90,95,100] : [60,70,80,90,100];
 function settingsPage() {
   backdrop("SETTINGS");
+  captionBox(370,65,282,223);
   const tabs = ["GENERAL","CONTROLS","GRAPHICS","AUDIO","ACCESS"];
   if (settingsTab === 4) label("ACCESSIBILITY",370,72,1,gold);
   tabs.forEach((text,i) => button(text,136,91+i*36,144,() => {

@@ -161,7 +161,7 @@ function runStage(index, run, difficulty, den=false) {
     ? journeyStage(index-3, false, remixPath(index-3, intensity, random))
     : maps[index];
   const stage = { ...base, stageSeed, land: [...base.land], trails: [...base.trails],
-    originalSpikes: base.spikes, treasure: 15 + 5 * Math.floor(random()*4) };
+    originalSpikes: base.spikes, treasure: 50 + 5 * Math.floor(random()*3) };
   if (index < 3 && intensity) {
     for (const pair of shuffled(sidePaths[index], random).slice(0, intensity === 1 ? 2 : 3)) {
       const [x,y] = pair[Math.floor(random()*2)];

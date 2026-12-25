@@ -69,20 +69,22 @@ function masteryScreen() {
   for (const dir of [-1,1]) pageArrow(288+dir*201,97,dir,()=>{
     masteryPage=(masteryPage+dir+roster.length)%roster.length;
   });
+  captionBox(288,65,328,61);
   hero(157,116,2,1,false,false,id,save.outfits[id]||0);
   label(heroes[id][0]+"   LV "+lv,322,76,2,gold);
   rect(214,98,216,6,ink);
   rect(214,98,216*(lv===30?1:xp%100/100),6,"#6fe9bf");
   label(lv===30?"MAX LEVEL":xp%100+" / 100 XP",322,111);
+  captionBox(288,131,408,125,103);
+  rect(287,137,1,91,"#704864");
   milestones.forEach((n,i)=>{
-    const x=186+i%2*204,y=146+Math.floor(i/2)*38;
+    const x=186+i%2*204,y=148+Math.floor(i/2)*35;
     const earned=lv>=n, equipped=save.badge?.id===id && save.badge.index===i;
-    panel(x-98,y-17,196,34,ink);
     label("LV "+n,x-75,y-4,1,earned?badgeColors[i]:"#9daebf");
     if (earned) button(equipped?"REMOVE":badgeNames[i]||"TITLE",x+21,y,146,()=>equipBadge(id,i),equipped);
     else label(badgeNames[i]||badgeName(id,i),x+20,y-4,1,"#a3afbf");
   });
-  label("FOE 2 XP    STAGE 20 XP    BOSS 30 XP",288,246,1,gold);
+  label("FOE 2 XP    STAGE 20 XP    BOSS 30 XP",288,242,1,gold);
   button("BACK",288,274,130,journalBack);
 }
 
@@ -102,9 +104,11 @@ function prestigeText(rank) {
 }
 function prestigeScreen() {
   backdrop("PRESTIGE");
+  captionBox(288,64,432,187,19);
   label(modes[save.mode]+"   /   FULL CAMPAIGN",288,71);
   for (let rank=0;rank<=3;rank++) {
     const y=99+rank*44, enabled=rank<=maxPrestige(save.mode);
+    if(rank) rect(86,y-21,404,1,"#563651");
     if (enabled) button(rank?"P"+rank:"NORMAL",135,y,116,()=>{
       selectedPrestige=rank;
       state="modes";
@@ -131,10 +135,12 @@ function bossScreen() {
   for (const dir of [-1,1]) pageArrow(288+dir*193,109,dir,()=>{
     guardianPage=(guardianPage+dir+guardians.length)%guardians.length;
   });
-  label(g.name,288,82,2,g.edge);
-  label("MEDIUM   "+g.hp+" HP    BEST "+timeLabel(save.bossTimes[g.key]),288,106);
+  captionBox(288,68,338,180,99);
+  label(g.name,288,80,2,g.light);
+  label("MEDIUM   "+g.hp+" HP    BEST "+timeLabel(save.bossTimes[g.key]),288,105);
+  rect(137,122,302,1,"#704864");
   if (unlocked) button("PRACTICE",288,144,196,()=>beginActivity("practice",guardianPage));
-  else label("DEFEAT THIS BOSS TO UNLOCK",288,141,1,gold);
+  else label("DEFEAT THIS BOSS TO UNLOCK",288,139,1,gold);
   if (gauntletUnlocked()) button("GAUNTLET",288,191,196,()=>beginActivity("gauntlet",0));
   else label("GAUNTLET   "+save.guardianHistory.defeated.length+"/4 BOSSES DEFEATED",288,185,1,gold);
   label("GAUNTLET BEST "+timeLabel(save.bossTimes.gauntlet)+"   /   15 HP BETWEEN FIGHTS",288,215);
@@ -204,15 +210,27 @@ function endActivity(won) {
   persist();
 }
 function activityResult() {
-  backdrop(activity.won?"COMPLETE":"DEFEATED");
-  label(isPractice()?activityHeading():"EXPEDITION",288,92,2,gold);
-  label("TIME "+timeLabel(stats.seconds),288,128);
+  const theme=activity.won?"dawn":"dusk";
+  const accent=menuThemes[theme][7];
+  menuVista(theme);
+  menuFrame(130,33,316,267,theme);
+  const heading=activity.won?"COMPLETE":"DEFEATED";
+  panel(158,18,260,52,"#270f2c",9);
+  panel(161,21,254,46,accent,7);
+  panel(164,24,248,39,activity.won?"#a83b38":"#581a3b",6);
+  for (const x of [189,387]) star(x,44,cream,1.4);
+  label(heading,288,36,3,"#501530");
+  label(heading,288,33,3,cream);
+  label(isPractice()?activityHeading():"EXPEDITION",288,82,2,accent);
+  captionBox(288,108,262,86,37);
+  label("TIME   "+timeLabel(stats.seconds),288,121,2,cream);
   if (isPractice()) {
     const key=activity.kind==="gauntlet"?"gauntlet":guardians[activity.index].key;
-    label("PERSONAL BEST "+timeLabel(save.bossTimes[key]),288,153,1,"#91f1de");
+    label("PERSONAL BEST",288,153,1,"#ffc8df");
+    label(timeLabel(save.bossTimes[key]),288,168,2,"#85ffcf");
   } else {
-    label(activity.legs+(activity.legs===1?" LEG":" LEGS")+"   /   "+save.bestLegs+" BEST",288,153);
-    label("BONUS BANKED "+(activity.banked||0)+" COINS",288,180,1,gold);
+    label(activity.legs+(activity.legs===1?" LEG":" LEGS")+"   /   "+save.bestLegs+" BEST",288,153,1,"#85ffcf");
+    label("BONUS BANKED "+(activity.banked||0)+" COINS",288,168,2,gold);
   }
   button("RETRY",288,222,166,restartCurrent,true);
   button("BACK",288,267,166,leaveActivity);
@@ -225,12 +243,13 @@ const trails={
 };
 function expeditionScreen() {
   backdrop("EXPEDITION");
-  label("THREE TRAILS AND A BOSS",288,78,2,gold);
-  label("CHOOSE A ROUTE AT EACH FORK",288,104,2);
-  label("MEDIUM / NO CHECKPOINTS OR REVIVES",288,126,2);
-  label("BANK 75 COINS PER LEG",288,151,2,"#9fe5ff");
-  label("OR RISK THE BONUS AND CONTINUE",288,170,2,"#9fe5ff");
-  label("BEST   "+save.bestLegs+" LEGS",288,191,2,gold);
+  captionBox(288,70,274,132,65);
+  label("THREE TRAILS AND A BOSS",288,81,2,gold);
+  label("CHOOSE A ROUTE AT EACH FORK",288,104);
+  label("MEDIUM   NO CHECKPOINTS OR REVIVES",288,119,1,"#ffc8df");
+  label("BANK 75 COINS PER LEG",288,145,2,"#85ffcf");
+  label("OR RISK THE BONUS AND CONTINUE",288,167);
+  label("BEST   "+save.bestLegs+(save.bestLegs===1?" LEG":" LEGS"),288,184,1,gold);
   button("START",288,226,156,()=>beginActivity("expedition"),true);
   button("BACK",288,270,156,journalBack);
 }
@@ -282,12 +301,12 @@ function selectRoute(option) {
 function routeScreen() {
   backdrop("CHOOSE A TRAIL");
   const a=activity;
-  label("LEG "+(a.legs+1)+"   /   TRAIL "+(a.path.length+1)+" OF 3   /   "+a.pending+" COINS AT RISK",288,73);
+  captionNote("LEG "+(a.legs+1)+"   /   TRAIL "+(a.path.length+1)+" OF 3   /   "+a.pending+" COINS AT RISK",288,75,cream);
   a.options.forEach(option=>{
     const x=176+224*a.options.indexOf(option);
     const [name,description]=trails[option.key];
     const bonus=option.bonus;
-    panel(x-106,88,212,152,ink);
+    captionBox(x,88,212,152,68);
     itemSprite(bonus.icon,x,109,2);
     label(bonus.name,x,126,2,gold);
     label(bonus.text,x,145,1,"#90ffea");
@@ -329,13 +348,14 @@ function settleLeg(cash) {
   endActivity(true);
 }
 function bankScreen() {
-  backdrop("LEG COMPLETE");
+  backdrop("LEG COMPLETE","dawn");
+  captionBox(288,78,306,126,47);
   label(activity.pending+" BONUS COINS",288,96,2,gold);
   label("CASH OUT NOW OR PLAY ANOTHER LEG FOR 75 MORE",288,137);
   label("DEFEAT OR QUITTING LOSES THE UNBANKED BONUS",288,159,1,"#ffa98e");
   label("YOUR OTHER COINS ARE SAFE",288,182);
   button("CASH OUT",182,233,178,()=>settleLeg(true),true);
   button("CONTINUE",394,233,178,()=>settleLeg(false));
-  label("BACK FORFEITS THE BONUS",288,270);
+  captionNote("BACK FORFEITS THE BONUS",288,273,cream);
 }
 

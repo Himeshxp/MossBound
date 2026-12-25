@@ -69,14 +69,18 @@ function trackQuest(event) {
 function questReady(q) {
   return !save.quests.claimed[q.id] && save.quests.progress[q.id]>=q.target;
 }
-function collectQuest(id) {
+let rewardFlights=[];
+function collectQuest(id,y) {
   if (state!=="quests") return;
   const result=claimQuest(save.quests,id,Date.now());
   save.quests=result.quests;
   if (!result.coins) return;
   save.wallet+=result.coins;
   persist();
-  fx("purchase");
+  fx("claim");
+  if (!save.reduceMotion) rewardFlights.push({
+    y,start:t,amount:result.coins,count:[3,6,10][save.quality],landed:0
+  });
   focusIndex=questTab;
 }
 
@@ -103,9 +107,42 @@ const questNames={
   g_gems:"COLLECT GEMS", g_boss:"DEFEAT BOSSES",
   g_clean:"CLEAR STAGES WITHOUT A HIT", g_veteran:"DEFEAT NON-BOSS ENEMIES",
 };
+// Credit the save on click. Only the displayed balance waits for arrivals.
+function drawRewards() {
+  if (state!=="quests" || save.reduceMotion) {
+    rewardFlights.length=0;
+    return;
+  }
+  rewardFlights=rewardFlights.filter(f=>{
+    const age=t-f.start;
+    let landed=0;
+    for (let i=0;i<f.count;i++) {
+      const u=(age-i*0.055)/0.55;
+      if (u<0) continue;
+      if (u>=1) { landed++; continue; }
+      const v=u*u*(3-2*u), arc=Math.sin(Math.PI*u);
+      const x=427-402*v+arc*((i%3)-1)*26;
+      const y=f.y+(22-f.y)*v-arc*(1-v)*(f.y*0.58+6*(i%4));
+      if (save.quality) star(x+10,y+4,cream,0.6);
+      pickup(x,y,0,true);
+    }
+    if (landed>f.landed) {
+      f.landed=landed;
+      if (landed%2 || landed===f.count) fx("coin");
+    }
+    if (landed) {
+      const pulse=age-0.55-(landed-1)*0.055;
+      if (pulse<0.2) {
+        itemRing(25,22,8+pulse*32,gold,1);
+        star(35,14,cream,1);
+      }
+    }
+    return age<0.8+0.055*f.count;
+  });
+}
 function questScreen() {
   backdrop("QUESTS");
-  wallet();
+  wallet(save.wallet-rewardFlights.reduce((n,f)=>n+Math.round(f.amount*(1-f.landed/f.count)),0));
   const period=["daily","weekly","general"][questTab];
   const rows=questCatalog.filter(q=>q.period===period);
   const pages=Math.ceil(rows.length/3);
@@ -115,16 +152,18 @@ function questScreen() {
       questPage=0;
     },questTab===i);
   });
-  rows.slice(questPage*3,questPage*3+3).forEach((q,i)=>{
+  const visible=rows.slice(questPage*3,questPage*3+3);
+  if(visible.length) captionBox(288,111,440,visible.length*44);
+  visible.forEach((q,i)=>{
     const y=113+i*44, n=save.quests.progress[q.id];
-    panel(68,y,440,40,ink);
+    if(i) rect(82,y-2,412,1,"#563651");
     label(questNames[q.id],172,y+8,1,cream);
     rect(84,y+24,124,5,"#40526a");
     rect(84,y+24,124*n/q.target,5,"#62e6b3");
     label(n+"/"+q.target,241,y+23);
     pickup(291,y+20,0);
     label(q.coins,317,y+16,1,gold);
-    if (questReady(q)) button("CLAIM",427,y+19,128,()=>collectQuest(q.id));
+    if (questReady(q)) button(claimButton,427,y+19,128,()=>collectQuest(q.id,y+19));
     else label(save.quests.claimed[q.id]?"CLAIMED":"IN PROGRESS",427,y+16,1,
       save.quests.claimed[q.id]?"#62e6b3":"#aac7d9");
   });
@@ -137,7 +176,7 @@ function questScreen() {
   } else {
     const reset=Date.parse(questTab===1?save.quests.week:save.quests.day)+(questTab===1?7:1)*86400000;
     const seconds=Math.ceil((reset-Date.now())/1000);
-    label("RESET IN "+Math.floor(seconds/3600)+"H "+Math.floor(seconds%3600/60)+"M "+seconds%60+"S",372,267,1,gold);
+    captionNote("RESET IN "+Math.floor(seconds/3600)+"H "+Math.floor(seconds%3600/60)+"M "+seconds%60+"S",372,271);
   }
   button("BACK",157,270,140,()=>state="menu");
 }

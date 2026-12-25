@@ -6,7 +6,7 @@ function openChest() {
   if (!nearby()) return;
   chest = true;
   leaveVault();
-  const reward = earn(m.treasure ?? 20);
+  const reward = earn(m.treasure ?? 55);
   notifyPlayer("TREASURE   " + reward + " COINS");
   burst(p.x, p.y - 14, gold, 30);
   fx("treasure");
@@ -329,7 +329,8 @@ function worldMap() {
     [464, 145],
   ];
   if (mapPage === 4) islands.splice(0, 3, [288, 134]);
-  label("PAGE " + (mapPage + 1) + "/5", 288, 57);
+  captionBox(288,49,86,19);
+  label("PAGE " + (mapPage + 1) + "/5", 288, 55);
   for (let i = 0; mapPage < 4 && i < 36; i++) {
     let x = 114 + i * 10;
     rect(
@@ -369,17 +370,15 @@ function worldMap() {
       panel(x - 10, y - 9, 20, 19, ink);
       label("?", x, y - 4, 1, cream);
     }
-    if (open) button(maps[i].name.toUpperCase(), x, 211, 146, () => choose(i), i === save.level);
-    else {
-      panel(x - 70, 195, 140, 32, ink);
-      label("LOCKED", x, 207);
-    }
+    captionBox(x,195,164,54,28);
+    const name=open?maps[i].name.toUpperCase():"LOCKED";
+    label(name,x,name.length>13?206:202,name.length>13?1:2,i===save.level?gold:cream);
     label(
       open
         ? (save["best" + i] || 0) + "/3   BEST " + (save["high" + i] || 0)
         : "CLEAR " + maps[i - 1].name.toUpperCase(),
       x,
-      237,
+      232,
       1,
       cream,
     );
@@ -446,11 +445,12 @@ function debugMenu() {
 }
 function overlay() {
   rect(0, 0, W, H, "#091329aa");
-  panel(136, 24, 304, 278, ink);
+  menuFrame(136,24,304,278,"grove");
   rect(168, 69, 240, 1, "#40526a");
   label("PAUSED",288,43,2,gold);
   const choice = (name, y, run, bright = false) => button(name, 288, y, 214, run, bright);
   if (state === "pause") {
+    if (activity || save.tips) captionBox(288,265,288,23);
     choice("RESUME", 102, () => (state = "play"), true);
     choice("RESTART", 146, restartCurrent);
     choice("SETTINGS", 190, () => {
@@ -530,6 +530,7 @@ function useDoor() {
   boss = null;
   shots = [];
   particles = [];
+  hitLabels = [];
   p = { ...p, x: 54, y: 270, u: 0, v: 0, ground: null, grace: 0.1 };
   fx("bell");
 }
@@ -538,6 +539,7 @@ function leaveVault() {
   ({ p, m, blocks, mobs, boss, loot, shots, time, cam } = outside);
   outside = null;
   particles = [];
+  hitLabels = [];
   p.safe = 0.65;
   p.u = 0;
   buffer = 0;

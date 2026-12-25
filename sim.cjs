@@ -231,16 +231,17 @@ function simulate() {
   assert.equal(save.scores.length, records);
   start(0);
   assert.equal(revivePrice(), 100);
-  save.wallet = 1368;
+  save.wallet = 4140;
   buy("hero", 3);
   buy("hero", 3);
   buy("skin", 1);
+  assert.equal(save.wallet, 1260); // retired coin purchase cannot spend funds
   buy("upgrade", 2);
   assert.equal(itemValue("freeze"), 4.5);
   assert.equal(save.wallet, 0);
   buy("hero", 4);
   assert.equal(save.hero, 3);
-  save.wallet = 750;
+  save.wallet = 2670;
   train(2);
   train(2);
   train(2);
@@ -444,7 +445,7 @@ function simulate() {
   finish(false);
   assert.equal(save.scores[0].mode,"ENDLESS");
   assert.equal(save.scores[0].stage,28);
-  save.wallet = 300000;
+  save.wallet = 500000;
   save.owned = ["hero0", "skin0"];
   save.training = {};
   save.upgrades.fill(0);
@@ -452,10 +453,21 @@ function simulate() {
     buy("hero", id);
     statNames.forEach((_, i) => trainingPrices.forEach(() => train(i)));
   }
-  skins.forEach((_, i) => buy("skin", i));
+  for (const id of roster) {
+    const xp=save.mastery[id];
+    assert.deepEqual([...skinOrder[id]].sort(),[1,2,3]);
+    skinOrder[id].forEach((dye,slot)=>{
+      const level=[5,10,20][slot];
+      save.mastery[id]=(level-1)*100-1;
+      assert.equal(skinAction(id,dye),"LV "+level);
+      save.mastery[id]++;
+      assert.equal(skinAction(id,dye),"CLAIM");
+    });
+    save.mastery[id]=xp;
+  }
   save.upgrades.forEach((_, i) => gearSteps.forEach(() => buy("upgrade", i)));
   weapons.forEach((_, i) => equipWeapon(i));
-  assert.equal(300000 - save.wallet, 66792);
+  assert.equal(500000 - save.wallet, 291168);
   weapons.forEach((w, i) => {
     for(let j=0;j<4;j++){
       const before = weaponValues(i);
@@ -468,7 +480,7 @@ function simulate() {
     }
     assert.equal(fireDelay(i), w.delay / 1.75);
   });
-  assert.equal(300000 - save.wallet, 89832);
+  assert.equal(500000 - save.wallet, 397953);
   save.autoFire = true;
   save.weapon = 2;
   save.mode = 0;
@@ -600,7 +612,7 @@ function testItems() {
       start(i);
       const drops=loot.filter(o=>o.key);
       const cap=[5,3,2,1][difficulty];
-      assert(drops.length>=Math.max(1,cap-1) && drops.length<=cap+Math.ceil(cap*0.3));
+      assert(drops.length>=Math.max(1,cap-1) && drops.length<=cap+Math.ceil(cap*0.55));
       assert(drops.every(o=>items[o.key] && !exclusions[difficulty]?.includes(o.key)));
     }
   }
@@ -685,7 +697,7 @@ function inspectCatalog() {
     }
     assert.deepEqual([stats.coins,stats.stagePaid,save.wallet-before,score],[expected,expected,expected,1000]);
   }
-  assert(pickupPrice("double")<limits.double);
+  assert(pickupPrice("double")<reserveDoublerUses());
   for (const k of Object.keys(items)) assert(Number.isInteger(pickupPrice(k)) && pickupPrice(k)>0);
   for (const n of [1,2,3,5]) {
     let skipped=0;
@@ -721,6 +733,7 @@ function inspectCatalog() {
     for(let seed=0;seed<8;seed++) {
       stats={seed};
       m=runStage(level,stats,mode);
+      assert([50,55,60].includes(m.treasure));
       buildStage();
       for(const o of loot) if(!o.type) {
         coins++;
