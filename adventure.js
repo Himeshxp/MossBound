@@ -1,10 +1,15 @@
+function hasTreasureRoom() {
+  return !stats.vaultStages || stats.vaultStages.includes(stats.slot);
+}
 function nearby() {
+  if (!hasTreasureRoom()) return false;
   const [x, y] = m.chest;
   return !chest && Math.abs(p.x - x * T) < 29 && Math.abs(p.y - y * T) < 24;
 }
 function openChest() {
   if (!nearby()) return;
   chest = true;
+  trackQuest({type:"chest"});
   leaveVault();
   const reward = earn(m.treasure ?? 55);
   notifyPlayer("TREASURE   " + reward + " COINS");
@@ -23,10 +28,10 @@ function interact() {
   }
 }
 const guardians = [
-  {key:"warden", name:"WARDEN", hp:380, metal:"#754163", edge:"#b57582", light:"#ff633b"},
-  {key:"frostJaw", name:"FROST JAW", hp:600, metal:"#276aa6", edge:"#7beaff", light:"#6effff"},
-  {key:"voidMoth", name:"VOID MOTH", hp:800, metal:"#6035aa", edge:"#e183ff", light:"#ff65cf"},
-  {key:"ashKing", name:"ASH KING", hp:960, metal:"#9e3027", edge:"#ff8e39", light:"#ffdd58"},
+  {key:"warden", name:"WARDEN", height:92, hp:380, metal:"#754163", edge:"#b57582", light:"#ff633b"},
+  {key:"frostJaw", name:"FROST JAW", height:68, hp:600, metal:"#276aa6", edge:"#7beaff", light:"#6effff"},
+  {key:"voidMoth", name:"VOID MOTH", height:84, hp:800, metal:"#6035aa", edge:"#e183ff", light:"#ff65cf"},
+  {key:"ashKing", name:"ASH KING", height:124, hp:960, metal:"#9e3027", edge:"#ff8e39", light:"#ffdd58"},
 ];
 function guardianHistory(profile) {
   const old = profile.guardianHistory;
@@ -42,6 +47,9 @@ function canPracticeGuardian(type) {
   const history = save.guardianHistory;
   return history.defeated.includes(key) || (history.legacyPractice && key === "warden");
 }
+const arenaWidth=26;
+const arenaStart=index=>index===2?159:163;
+const arenaCamera=b=>(b.left+b.right-W)/2;
 function makeBoss() {
   const slot = stats.slot ?? level;
   const round = stats.endless ? stats.depth/3-1 : slot===2 ? 0 : slot===5 ? 1 : slot===8 ? 2 : 3;
@@ -50,7 +58,7 @@ function makeBoss() {
   const form = guardians[type], baseHP = guardians[round%4].hp;
   const maxHP = stats.endless ? (round < 4 ? baseHP : 960 + 80*Math.min(round-3,6))
     : Math.max(380, baseHP + (mode-1)*20);
-  return { ...form, type, round, left:(level===2?159:163)*T, right:180*T, cycle:0, height:92, open:false, x: 172 * T, y: 13 * T, hp: maxHP, maxHP, clock: 0, safe: 0, active: false };
+  return { ...form, type, round, left:arenaStart(level)*T, right:(arenaStart(level)+arenaWidth)*T, stomps:0, cycle:0, open:false, x: (arenaStart(level)+arenaWidth/2)*T, y: 13 * T, hp: maxHP, maxHP, clock: 0, safe: 0, active: false };
 }
 function stomp(held) {
   p.v = held ? (save.hero === 7 ? -428 : -380) : -255;
@@ -59,25 +67,71 @@ function stomp(held) {
   p.air = canAirJump();
   fx("stomp");
 }
-function shoot(x, y, v) {
-  shots.push({ x, y, v, life: 2.6 });
+function shoot(x, y, v, kind, source = null) {
+  shots.push({ x, y, v, kind, source, age:0, life:kind?3.4:2.6 });
   burst(x, y, "#ffa445", 4);
 }
-function warden(d, last, held) {
-  const b = boss;
-  if (!b?.hp || (!b.active && p.x < b.left)) return;
-  if (!b.active) {
-    b.active = true;
-    raid = null;
-    // The opening hint is drawn separately so checkpoint messages cannot replace it.
+// Each guardian alternates its standard leap with a distinct landing attack.
+const attackHints=["TWIN WAVES","ICE FALL","VOID WAVE","ASH BOUNCE"];
+function landingAttack(b) {
+  const speed=122+mode*10+Math.min(24,b.round*5);
+  if (b.pattern==="leap") {
+    for(const dir of [-1,1]) shoot(b.x,226,dir*speed,"wave");
+  } else if (b.type===1) {
+    for(const x of b.ice) shoot(x,88,0,"ice");
+  } else {
+    for(const dir of [-1,1]) {
+      if(b.type===0) {
+        shoot(b.x,226,dir*speed,"wave");
+        shoot(b.x,226,dir*speed*0.6,"wave");
+      } else if(b.type===2) shoot(b.x,199,dir*speed,"void");
+      else shoot(b.x,226,dir*speed,"ash");
+    }
   }
+}
+function evadeStomp(b) {
+  b.stomps=0;
+  const dir=b.x<(b.left+b.right)/2?1:-1;
+  const dest=b.x+dir*(b.phase===3?136:112);
+  b.dodge={from:b.x,to:dest,y:b.y,age:0};
+  b.safe=0.36;
+  burst(b.x,b.y-12,b.light,10);
+}
+function inArena() {
+  return !!(boss?.active || boss?.victory>0);
+}
+function enterCourt() {
+  if (!boss?.hp || boss.active || p.x<boss.left) return;
+  boss.active=true;
+  shots=[];
+  raid=null;
+  hitLabels=[];
+}
+function warden(d, last, held) {
+  enterCourt();
+  const b = boss;
+  if (!b?.hp || !b.active) return;
   p.x = clamp(p.x,b.left,b.right);
   b.safe -= d;
+  if (b.dodge) {
+    const move=b.dodge;
+    move.age+=d;
+    const f=Math.min(1,move.age/0.36);
+    b.x=move.from+(move.to-move.from)*f*f*(3-2*f);
+    b.y=move.y+(234-move.y)*f-60*f*(1-f);
+    if (f===1) {
+      b.dodge=null;
+      b.to=b.x;
+      // Resume an exposed window, or wind up a fresh attack from the new position.
+      if(!b.open) { b.pattern=null; b.clock=0; }
+    }
+    return;
+  }
   b.clock += d;
   const phase = b.hp <= b.maxHP/3 ? 3 : b.hp <= b.maxHP*2/3 ? 2 : 1;
   if (!b.pattern) {
     const alt = b.cycle % 2;
-    b.pattern = alt && (phase > 1 || b.type !== 0) ? "sweep" : "leap";
+    b.pattern = alt ? "sweep" : "leap";
     if (b.type === 2 && alt) b.pattern = "dive";
     const pressure = Math.min(b.round, 7)*0.025;
     b.wind = 1.15 - mode*0.09 - (phase-1)*0.06 - pressure;
@@ -85,6 +139,11 @@ function warden(d, last, held) {
     b.from = b.x;
     b.to = clamp(effects.cloak ? b.x : p.x,b.left+56,b.right-56);
     b.phase = phase;
+    b.ice=[];
+    if(b.type===1 && alt) {
+      const target=clamp(effects.cloak?b.x:p.x,b.left+86,b.right-86);
+      b.ice=[target-78,target,target+78];
+    }
   }
   const age = b.clock, sweep = b.pattern==="sweep";
   if (age < b.wind*0.55) b.to = clamp(effects.cloak ? b.x : p.x,b.left+56,b.right-56);
@@ -93,7 +152,7 @@ function warden(d, last, held) {
     b.x = b.from+(b.to-b.from)*f*f*(3-2*f);
     // A sweep leaves room to run underneath. Dives hang before impact.
     const arc = b.pattern==="dive" ? Math.pow(f,1.65) : f;
-    b.y = 234 - (sweep ? 74 : 121)*4*arc*(1-arc);
+    b.y = 234 - Math.min(sweep ? 74 : 121,208-b.height)*4*arc*(1-arc);
   } else {
     if (!b.open) {
       b.open = true;
@@ -101,18 +160,11 @@ function warden(d, last, held) {
       b.y = 234;
       b.echo = false;
       burst(b.x,230,gold,24);
-      if (!sweep || b.type === 3)
-        for (const dir of [-1,1]) shoot(b.x,226,dir*(113+mode*11+Math.min(24,b.round*5)));
-      if (b.type === 1 && sweep)
-        for (const dir of [-1,1]) shoot(b.x,181,dir*134);
-      if (b.type === 2 && b.pattern==="dive") {
-        burst(b.x,201,b.light,22);
-        for (const dir of [-1,1]) shoot(b.x,161,dir*95);
-      }
+      landingAttack(b);
     }
     if ((b.phase===3 || (b.type===3 && b.phase>=2)) && !b.echo && age>b.rest+0.95) {
       b.echo = true;
-      for (const dir of [-1,1]) shoot(b.x,226,dir*143);
+      for (const dir of [-1,1]) shoot(b.x,226,dir*143,"wave");
     }
     if (age > b.rest + 2.45-mode*0.18) {
       b.clock = 0;
@@ -130,21 +182,27 @@ function warden(d, last, held) {
     stomp(true);
     b.safe=0.29;
     damageEnemy(b,b.open ? 20 : 10,true);
-  } else if (!b.open) hurt(false,false,5);
+    if (b.hp && ++b.stomps >= (b.hp<=b.maxHP/3?1:2)) evadeStomp(b);
+  } else if (!b.open) hurt(false,false,0,true,b);
 }
 function combat(d, last, held) {
-  fightMobs(d, last, held);
+  enterCourt();
+  if (!inArena()) fightMobs(d, last, held);
   if (state !== "play") return;
   warden(effects.freeze ? d*(1-limits.bossSlow/100) : d, last, held);
   if (effects.freeze) return;
   for (const o of shots) {
     o.x += o.v * d;
+    o.age+=d;
+    if(o.kind==="ice") o.y+=265*d;
+    if(o.kind==="void") o.y=199-30*Math.sin(o.age*5);
+    if(o.kind==="ash") o.y=226-61*Math.abs(Math.sin(o.age*4));
     o.life -= d;
     if (blocks.some((b) => !b.thin && o.x > b.x && o.x < b.x + b.w && o.y > b.y && o.y < b.y + b.h))
       o.life = 0;
     if (o.life > 0 && Math.abs(p.x - o.x) < 10 && Math.abs(p.y - 11 - o.y) < 14) {
       o.life = 0;
-      hurt();
+      hurt(false,false,0,!!o.kind,o.source);
     }
   }
   shots = shots.filter((o) => o.life > 0);
@@ -166,8 +224,9 @@ function bridge(b) {
 function props() {
   const [cx, cy] = m.chest,
     [sx, sy] = m.spring;
-  if (!outside) door(cx * T, cy * T);
-  else
+  if (!outside) {
+    if (hasTreasureRoom()) door(cx * T, cy * T);
+  } else
     sprite(
       [".kkkkkkk.", "kggrrrggk", "kaaaaaaak", "ggggkgggg", "kaagwgaak", "krrgggrrk", "kkkkkkkkk"],
       cx * T - 9,
@@ -176,7 +235,7 @@ function props() {
       2,
     );
   if (outside) door(3 * T, 15 * T);
-  if (!chest) star(cx * T, cy * T - 23 + Math.sin(t * 4) * 2, gold);
+  if (hasTreasureRoom() && !chest) star(cx * T, cy * T - 23 + Math.sin(t * 4) * 2, gold);
   sprite(
     ["...ww...", "..w..w..", "wwwwwwww", "kkkkkkkk", ".acccca.", "..acca..", ".acccca.", "kkkkkkkk"],
     sx * T - 12,
@@ -208,23 +267,103 @@ function tower(x, y) {
     disc(x, y - j + 10, 16, "#ffcd4821");
   }
 }
+// Mirrored pixel art anchored at the soles. Wings, horns and weapons are decorative.
+function drawGuardianBody(b,pal) {
+  const beat=save.reduceMotion?0:time;
+  const bob=R(2*Math.sin(beat*4));
+  const pair=draw=>{
+    for(const side of [-1,1]) {
+      ctx.save();
+      ctx.scale(side,1);
+      draw();
+      ctx.restore();
+    }
+  };
+  if(b.type===0) {
+    // Gatekeeper: crenellated helm, barred visor and two riveted tower shields.
+    pair(()=>{
+      sprite(["gggggggk","plppppsk","ssgggssk","kkpppskk","..kllpk.","..kpppk.","..kgpgkk","..kllppsk","..kkkkkkk"],0,-36,pal,4);
+      sprite(["gg..gg..g","lgkkggkkg","llpppppsk","ggggggggk","pppsssssk","kkkkkkkkk","rrrkrrrkk","rrrkrkkpk","kkkkkppsk","gkpkpkpsk","gkpkpkpsk","gkpkpkpsk","gggggggsk","sspppssk.","llgggsk.."],0,-92+bob,pal,4);
+      sprite(["...kkkkk...","..kglllggk.","kkgppppppgk","glllllllppk","gppppppppsk","kgssssssgk.","kggggggggk.","kgpplpppgk.","kgplglppgk.","kgllrllpgk.","kgplglppgk.","kgpplppsgk.",".kgpsssgk..","..kggggk...","...kkkk...."],23,-66-bob,pal,4);
+    });
+    sprite(["kkkkkkkkkkk","kgllgggllgk","kppppgppppk","kkkkkkkkkkk","krrrkkkrrrk","kkwwkkkwwkk","kskkkgkkksk",".kgkgkgkgk.",".kgkgkgkgk.","..kkkkkkk.."],-22,-86+bob,pal,4);
+    sprite([".gg.","gwwg","grrg",".gg."],-8,-44+bob,pal,4);
+  } else if(b.type===1) {
+    // Frost Jaw crouches on broad paws under a ridge of broken ice.
+    pair(()=>{
+      sprite(["......w....w..",".....wl...wl..","...wwll..wlp.w","..wwllpkwllpwl","kwllppplllpplp","llpppppppppspk","ppppplpppsssk.","ppplllppsssk..","ssplpppssskk..","kkplppsssk....","..kllppppsk...","..kwwlwlwwk...","..kwlkklkwk..."],7,-52,pal,4);
+      sprite(["..kw.....w","..kwl...wl","wkwllwkwlk","lwllplllpk","llpppppskk","ppppllllpk","ppkwwwrkk.","ppskrrkpk.","kkkpppllk.","sskkllpk..","kllwwwwk..","kwwkwwk...","kkk.kwk...","....kw...."],0,-68+bob,pal,4);
+      sprite(["kkwkkwk","kwwwwwk","lppppsk","ppsssk.","kkkkk.."],0,-21-bob,pal,4);
+    });
+    sprite([".kkkkk.","kssppsk",".kkkkk.","..kkk.."],-14,-40+bob,pal,4);
+    pair(()=>sprite([".kkkkkkk","kwwwwwkk","kkkwwwk.","...kwlk.","...kwk..","...kwk..","....k..."],0,-30+bob,pal,4));
+  } else if(b.type===2) {
+    // A single floating eye with hinged wings and trailing silk.
+    pair(()=>{
+      for(let j=0;j<9;j++) rect(6+j*2+R(4*Math.sin(beat*6+j/2)),-43+j*4,5,5,j%2?pal.p:pal.l);
+      ctx.save();
+      ctx.translate(12,-46+bob);
+      ctx.scale(0.77+0.23*Math.cos(beat*6),1);
+      sprite(["............llkk",".........lllpprk","......lllppprrk.","....llpppprrwpk.","..klppprrppppk..",".klpprrwwrppsk..","klppprwkkrpssk..","kpppprrwrppsk...","ksspplrrpskk....",".kkllpssk.......",".klppplllkk.....","..kpprrrppsk....","..kprwwrrpsk....","...kprrrpssk....","....klppsk......",".....klsk.......","......lk........","......l........."],0,-39,pal,4);
+      ctx.restore();
+      sprite(["......l.",".....l..","....l...","...l....","..l....."],0,-85+bob,pal,4);
+    });
+    disc(0,-50+bob,26,pal.k);
+    disc(0,-50+bob,22,pal.p);
+    disc(0,-50+bob,18,pal.l);
+    disc(0,-50+bob,14,pal.r);
+    rect(-4,-62+bob,8,24,pal.k);
+    rect(-7,-59+bob,6,6,cream);
+  } else {
+    // A tall, hollow king with a torn mantle and a burning sceptre.
+    pair(()=>{
+      for(let j=0;j<18;j++) {
+        const w=20+Math.floor(j/3)*4;
+        rect(0,-72+j*4,w,4,pal.k);
+        rect(4,-72+j*4,w-8,4,pal.p);
+        rect(w-10,-72+j*4,4,4,j%5===0?pal.g:pal.l);
+        rect(w-20,-72+j*4,5,4,pal.s);
+      }
+      for(let i=0;i<5;i++) {
+        const h=14+R(8*Math.sin(beat*6+i*3));
+        rect(9+i*6,-76-h,6,h,"#ee4820");
+        rect(10+i*6,-73-h,3,h,"#ffce46");
+      }
+      sprite(["g.....g.","gg...gg.","gg..ggg.","ggggggg.","grgggrg.","kkkkkkk.","lwwwwlk.","wwkkkwk.","lwkrrkk.","llwwlk..","kkwkwk..","wkwwk...","kkkk....","ggggggkk","pllllppsk","skkgkksssk","...kppsk..","....kppsk."],0,-124+bob,pal,4);
+    });
+    rect(45,-89,7,87,pal.k);
+    rect(47,-89,3,85,pal.g);
+    sprite(["....w...","...wr.l.","..wrrrl.","l.lrrrlg","g.llrl.g","gg.kk.gg",".gggggg.","...gg..."],32,-110-bob,pal,4);
+    sprite([".kkkk.","kllppk","kgppgk",".kkkk."],36,-61,pal,4);
+  }
+}
+
 function drawWarden(b) {
   if (b.active) {
     for (const gate of [b.left-9,b.right+9]) {
       rect(gate-3,65,6,169,"#e1538266");
       for (let i=0;i<9;i++) star(gate,71+(i*18+time*31)%155,"#ff9283",0.72);
     }
-    if (b.open && !b.victory) {
-      panel(R(cam)+223,68,130,15,ink);
-      label("STOMP THE PLUS",R(cam)+288,72,1,gold);
+    if (b.dodge) {
+      for(let i=1;i<=3;i++) disc(R(b.x+(b.dodge.from-b.x)*i/5),b.y-26,6-i,b.light);
+    } else if (b.open && !b.victory) {
+      panel(R(cam)+223,37,130,15,ink);
+      label("STOMP THE PLUS",R(cam)+288,41,1,gold);
     }
     if (b.open && (b.phase===3 || (b.type===3 && b.phase>=2)) && !b.echo && b.clock>b.rest+0.42) {
       for (const side of [-1,1]) disc(R(b.x)+side*38,226,5,gold);
     }
-    if (b.clock<b.wind) {
+    if (!b.dodge && b.pattern && !b.open && !b.victory) {
+      for(const x of b.ice) {
+        for(let y=99;y<230;y+=10) rect(x-1,y,2,4,"#a6ffffaf");
+        for(let j=0;j<6;j++) rect(x-5+j,86+j*2,11-j*2,2,b.light);
+        rect(x-8,230,16,3,b.light);
+      }
+    }
+    if (!b.dodge && b.pattern && b.clock<b.wind) {
       for (let i=-3;i<=3;i++) rect(b.to+i*10-3,228,7,4,"#ff674d");
-      panel(R(cam)+248,68,80,15,ink);
-      label(b.pattern==="sweep"?"RUN UNDER":b.pattern==="dive"?"DIVE":"MOVE",R(cam)+288,72,1,gold);
+      panel(R(cam)+248,37,80,15,ink);
+      label(b.pattern==="leap"?"MOVE":attackHints[b.type],R(cam)+288,41,1,gold);
     }
   }
   const fall = b.victory ? 1-b.victory/1.85 : 0;
@@ -238,37 +377,7 @@ function drawWarden(b) {
     ctx.globalAlpha = Math.max(0,1-fall*1.9);
     ctx.translate(0,fall*36);
   }
-  const flap = R(5*Math.sin(time*5));
-  for (const side of [-1,1]) {
-    ctx.save();
-    ctx.scale(side,1);
-    if (b.type===1) {
-      sprite(["........w.",".......wl.","......wll.","..w..wllp.",".wl.wllpk.","wllwllpk..","llpllpkk..","ppplpk....","kkppk....."],19,-97,pal,4);
-    } else if (b.type===2) {
-      ctx.translate(25,-58);
-      ctx.rotate(0.12*Math.sin(time*5));
-      sprite([".........lllkk","......lllpppk.","....llpprrppk.","..llppprwwrpk.","klppppprrrpk..","kppppplllpk...","kkpplllkkk....",".kllppppkk....","..kppprrppk...","...kppwwrpk...","....kppppk....",".....kkpk.....",".......k......"],0,-42+flap,pal,4);
-    } else if (b.type===3) {
-      for (let i=0;i<5;i++) {
-        const h = 19+R(9*Math.sin(time*7+i*3));
-        rect(14+i*7,-72-h,6,h,"#d94024");
-        rect(15+i*7,-66-h,3,h,"#ffce46");
-      }
-    }
-    ctx.restore();
-  }
-  for (const side of [-1,1]) {
-    ctx.save();
-    ctx.scale(side,1);
-    sprite(["..kkkkkk..",".kpppppsk.","kllpppssk.","kspgppssk.","ksssssssk.","..ksssk...","..kpppk...","..kkkkkk..","..kgggggk.","..kkkkkkk."],0,-50,pal,5);
-    sprite([".........kg","........kgk","..kkkkkkggk",".kllppppgsk","kpppppppssk","ksssrrsssk.",".kkksskkk..","..kppppsk..","..kgggggk..","..ksssssk..","...kkkkk..."],7,-65+R(Math.sin(time*4)*3),pal,4);
-    ctx.restore();
-  }
-  if (b.type===1) {
-    sprite(["......w......","..w..wlw..w..","..llwlllwll..",".kllplllpllk.","klppplllppplk","kpppplllppppk",".krrkpppkrrk.","..kkkplpkkk..",".kwkkkkkkkwk.",".kwwkkkkkwwk.","..w.wkkkw.w..","....w...w...."],-26,-92,pal,4);
-  } else if (b.type===2) {
-    sprite([".l.........l.","..l.......l..","...lkkkkkl...","..kkpppppkk..",".kplllllllpk.","kplkkkkkkklpk","kpkrrwwwrrkpk","kpkrrwkwrrkpk","kpkrrwwwrrkpk",".kplkkkkklpk.","..kkpppppkk..","....kkpkk....","......k......"],-26,-92,pal,4);
-  } else sprite(["..g....g....g..","..gg..ggg..gg..","k.ggggggggggg.k","kkgrgggrgggrgkk","kpkgggggggggkpk","kppkkkkkkkkkppk",".ksllpppppllsk.",".kkssssssssskk.","..kkrkkkkkrkk..","..kswrrkrrwsk..","..kkskkgkkskk..","...kwkkkkkwk...","...kwrwwwrwk...","....kssrssk....",".....ksssk.....","......kgk......",".....kgrgk.....","......kgk......"],-30,-92,pal,4);
+  drawGuardianBody(b,pal);
   ctx.restore();
   if (b.open && !b.victory) {
     const x=R(b.x), y=R(b.y)-26;
@@ -298,8 +407,15 @@ function threats() {
   if (boss?.hp || boss?.victory>0) drawWarden(boss);
   for (const o of shots) {
     disc(R(o.x), o.y, 9, "#fa594041");
-    disc(R(o.x), o.y, 6, boss?.active ? boss.light : "#ec354e");
-    disc(R(o.x), o.y, 3, gold);
+    const color=o.kind && boss ? boss.light : "#ec354e";
+    if (o.kind==="ice") {
+      sprite([".kkkkk.","kwwlllk","kwwlllk",".kwllk.",".kwllk.","..klk..","..klk..","...k..."],
+        R(o.x)-7,R(o.y)-8,{k:ink,w:cream,l:color},2);
+    } else {
+      disc(R(o.x),o.y,6,color);
+      disc(R(o.x),o.y,3,o.kind==="void"?ink:gold);
+      if(o.kind==="ash") star(o.x,o.y,cream,1);
+    }
   }
 }
 function atmosphere(scroll) {
@@ -415,7 +531,7 @@ function debugMenu() {
     if (fight) {
       p.x = boss.left + 12;
       p.y = 13 * T;
-      cam = (m.end + 4) * T - W;
+      cam = arenaCamera(boss);
       warden(0, p.y, false);
     }
   }
@@ -445,29 +561,29 @@ function debugMenu() {
 }
 function overlay() {
   rect(0, 0, W, H, "#091329aa");
-  menuFrame(136,24,304,278,"grove");
-  rect(168, 69, 240, 1, "#40526a");
-  label("PAUSED",288,43,2,gold);
+  menuFrame(136,13,304,294,"grove");
+  rect(168, 57, 240, 1, "#40526a");
+  label("PAUSED",288,32,2,gold);
   const choice = (name, y, run, bright = false) => button(name, 288, y, 214, run, bright);
   if (state === "pause") {
-    if (activity || save.tips) captionBox(288,265,288,23);
-    choice("RESUME", 102, () => (state = "play"), true);
-    choice("RESTART", 146, restartCurrent);
-    choice("SETTINGS", 190, () => {
+    if (activity || save.tips) captionBox(288,270,288,23);
+    choice("RESUME", 82, () => (state = "play"), true);
+    choice("RESTART", 123, restartCurrent);
+    choice("SETTINGS", 164, () => {
       back = "pause";
       state = "settings";
     });
-    choice(activity ? "QUIT" : mode < 2 ? "SAVE & MENU" : "END RUN", 234, () => {
+    const canExit = activity || mode < 2;
+    if (canExit) choice(activity ? "QUIT" : "SAVE & MENU",205,()=>{
       if (activity) return leaveActivity();
-      if (mode < 2) {
-        saveRun();
-        state = "menu";
-      } else finish(false);
+      saveRun();
+      state="menu";
     });
-    if (activity) label("NO REVIVES   QUIT OR RESTART LOSES UNBANKED BONUS",288,273);
+    choice("END RUN",canExit ? 246 : 205,endPausedRun);
+    if (activity) label(isPractice() ? "END RUN SHOWS YOUR RESULTS" : "LEAVING LOSES YOUR UNBANKED BONUS",288,278);
     else if (save.tips) label(touchUI ? "USE OPENS CHESTS    TAP RESUME" :
       inputType === "pad" ? "Y  OPEN CHEST    START  RESUME" :
-      controlHint("use")+"  OPEN CHEST    "+controlHint("fullscreen")+"  FULLSCREEN",288,273);
+      controlHint("use")+"  OPEN CHEST    "+controlHint("fullscreen")+"  FULLSCREEN",288,278);
   }
 }
 // The side rooms share the main physics and keep the outer stage frozen.
@@ -483,6 +599,7 @@ const vaults = [
     ],
     lifts: [],
     chest: [24, 6],
+    mobs: [[22, 6, 1]],
     spring: [8, 15],
   },
   {
@@ -494,6 +611,7 @@ const vaults = [
     ],
     lifts: [[14, 13, 5, -5]],
     chest: [26, 8],
+    mobs: [[24, 8, 1]],
     spring: [5, 15],
   },
   {
@@ -505,6 +623,7 @@ const vaults = [
     ],
     lifts: [[15, 11, 5, -5]],
     chest: [12, 5],
+    mobs: [[14, 5, 1]],
     spring: [27, 15],
   },
 ];
@@ -520,12 +639,14 @@ function useDoor() {
     bridges: [],
     mills: [],
     spikes: [],
-    mobs: [],
     gems: [],
     trails: [],
     buffs: [],
   };
   buildStage();
+  const guard=mobs[0];
+  guard.hp=outside.m.vaultHP ?? guard.maxHP;
+  guard.dead=guard.hp===0;
   time = cam = buffer = 0;
   boss = null;
   shots = [];
@@ -536,6 +657,9 @@ function useDoor() {
 }
 function leaveVault() {
   resetWeapon();
+  outside.m.vaultHP=mobs[0].hp;
+  outside.p.hp=p.hp;
+  outside.p.shield=p.shield;
   ({ p, m, blocks, mobs, boss, loot, shots, time, cam } = outside);
   outside = null;
   particles = [];

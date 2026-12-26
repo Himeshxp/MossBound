@@ -139,6 +139,9 @@ function simulate() {
   for (let i = 0; i < 3; i++) {
     save.open = i;
     start(i);
+    assert(stats.vaultStages.length>=5 && stats.vaultStages.length<=7);
+    assert.equal(new Set(stats.vaultStages).size,stats.vaultStages.length);
+    stats.vaultStages=[stats.slot]; // Exercise each vault layout regardless of the draw.
     p.x = m.chest[0] * T;
     p.y = m.chest[1] * T;
     useDoor();
@@ -231,17 +234,17 @@ function simulate() {
   assert.equal(save.scores.length, records);
   start(0);
   assert.equal(revivePrice(), 100);
-  save.wallet = 4140;
+  save.wallet = 3726;
   buy("hero", 3);
   buy("hero", 3);
   buy("skin", 1);
-  assert.equal(save.wallet, 1260); // retired coin purchase cannot spend funds
+  assert.equal(save.wallet, 1134); // retired coin purchase cannot spend funds
   buy("upgrade", 2);
   assert.equal(itemValue("freeze"), 4.5);
   assert.equal(save.wallet, 0);
   buy("hero", 4);
   assert.equal(save.hero, 3);
-  save.wallet = 2670;
+  save.wallet = 2418;
   train(2);
   train(2);
   train(2);
@@ -260,6 +263,18 @@ function simulate() {
     while (p.v < 0) tick();
     assert(Math.abs(groundY - p.y - build.jump) < 1, "jump height for hero " + i);
     assert.equal(p.shield, build.shield);
+    if(i===9) assert.equal(mitigate(20,true),20);
+    if(i===10) {
+      const speed=p.v;
+      tick();
+      assert(Math.abs(p.v-speed-1120*0.88/120)<0.01);
+      assert(heroHover(i,1)>=3);
+    }
+    if(i===11) {
+      const enemy=mobs[0], hp=enemy.hp;
+      damageEnemy(enemy,10,true);
+      assert.equal(enemy.hp,hp-13);
+    }
     const before = save.totalKills;
     recordKill();
     assert.equal(save.totalKills, before + 1);
@@ -267,13 +282,16 @@ function simulate() {
     p.hp = 30;
     p.safe = 0;
     hurt();
-    assert.deepEqual([p.hp, p.shield], [12, 0]);
+    assert.deepEqual([p.hp, p.shield], [i===9?14:12, 0]);
     saveRun();
     start(0, true);
-    assert.deepEqual([p.hp, p.shield], [12, 0]);
+    assert.deepEqual([p.hp, p.shield], [i===9?14:12, 0]);
   }
+  save.hero=0;
   start(0);
-  const guard = mobs.find((e) => e.elite);
+  // Random remixes can turn every elite on this map into a ranged foe.
+  const guard = mobs.find((e) => e.elite) ?? mobs[5];
+  Object.assign(guard,{elite:true,fly:0,hp:50,maxHP:50});
   const kills = stats.kills;
   const land = () => {
     p.x = guard.x;
@@ -309,6 +327,29 @@ function simulate() {
     attack();
     advanceWeapon(1);
     assert.equal(target.hp, Math.max(0,20 - w.damage*(w.pellets||1)));
+    const terrain=blocks, height=target.height;
+    target.height=22; // At max range only the central pellet should connect.
+    blocks=[];
+    target.hp=100;
+    target.dead=false;
+    target.x=p.x+w.range+target.half;
+    attack();
+    advanceWeapon(1);
+    assert.equal(target.hp,100-w.damage,w.name+" at max range");
+    target.x++;
+    attack();
+    advanceWeapon(1);
+    assert.equal(target.hp,100-w.damage,w.name+" beyond range");
+    target.x=p.x+30;
+    blocks=[{x:p.x+10,y:p.y-40,h:50,w:4}];
+    attack();
+    advanceWeapon(1);
+    assert.equal(target.hp,100-w.damage,w.name+" wall");
+    blocks=terrain;
+    target.height=height;
+    attack(true);
+    advanceWeapon(1);
+    assert.equal(target.hp,100-w.damage*(1+(w.pellets||1)),w.name+" automatic");
   }
   equipWeapon(3);
   target.dead=false;
@@ -339,11 +380,20 @@ function simulate() {
       start(i);
       if (!boss) continue;
       encounters++;
-      assert.equal(m.end, 182);
-      for (let x = 163; x <= 182; x++) assert.equal(floorAt(x), 13);
+      assert.equal(boss.right-boss.left,26*T);
+      for (let x = 163; x <= m.end; x++) assert.equal(floorAt(x), 13);
       p.x = 164 * T;
+      shoot(p.x,p.y-11,100);
+      raid={x:p.x,y:0,wait:1};
       warden(0.01, p.y, false);
+      assert.equal(shots.length,0);
+      assert.equal(raid,null);
+      const enemy=mobs[0], age=enemy.age;
+      combat(0.01,p.y,false);
+      assert.equal(enemy.age,age);
+      assert(!shots.some(o=>!o.kind));
       assert(boss.active);
+      assert(!loot.some(o=>!o.dead && o.x>=boss.left));
     }
     assert.equal(encounters, count);
   }
@@ -355,7 +405,7 @@ function simulate() {
     p.x = 0;
     warden(0,p.y,false);
     assert.equal(p.x,boss.left);
-    p.x = 182*T;
+    p.x = m.end*T;
     warden(0,p.y,false);
     assert.equal(p.x,boss.right);
     const count = Math.ceil(boss.maxHP/20);
@@ -364,12 +414,19 @@ function simulate() {
     boss.clock = boss.rest;
     warden(0,p.y,false);
     for (let hit = 1; hit <= count; hit++) {
+      if(boss.dodge) {
+        const from=boss.x;
+        warden(0.36,p.y,true);
+        assert(Math.abs(boss.x-from)>=112);
+        assert(boss.x>=boss.left+56 && boss.x<=boss.right-56);
+      }
       boss.safe = 0;
       p.x = boss.x;
       p.y = boss.y - 35;
       p.v = 200;
       warden(0, boss.y - 38, true);
       assert.equal(boss.hp, Math.max(0,boss.maxHP-20*hit));
+      if(boss.hp) assert.equal(!!boss.dodge,hit%2===0 || boss.hp<=boss.maxHP/3);
     }
     assert.equal(stats.kills, 1);
     assert(boss.victory && !boss.active);
@@ -397,7 +454,7 @@ function simulate() {
       }
     }
   }
-  // Clear the last arena without a weapon or a hit, using only movement inputs.
+  // Clear the wider arena using only movement inputs. Follow dodges and jump waves.
   save.mode=3;
   save.hero=0;
   save.weapon=null;
@@ -406,10 +463,12 @@ function simulate() {
   p.x=164*T;
   p.y=234;
   for (let frame=0; frame<15000 && state==="play" && boss.hp; frame++) {
-    const target=boss.open ? boss.x : boss.from<171*T ? 179*T : 163*T;
+    const l=boss.left+10,r=boss.right-10;
+    const target=boss.open ? boss.dodge?.to ?? boss.x : boss.from<(l+r)/2 ? r : l;
     keys.RIGHT.isDown=p.x<target-3;
     keys.LEFT.isDown=p.x>target+3;
-    if (p.ground && (boss.open || boss.clock>boss.wind)) buffer=0.14;
+    const incoming=shots.some(o=>o.y>195 && (p.x-o.x)*o.v>0 && Math.abs(o.x-p.x)<72);
+    if (p.ground && (incoming || (boss.open && Math.abs(p.x-target)<100))) buffer=0.14;
     tick();
   }
   assert.equal(boss.hp,0);
@@ -428,7 +487,7 @@ function simulate() {
       warden(0,p.y,false);
       boss.clock=boss.rest;
       warden(0,p.y,false);
-      assert.equal(boss.height,92);
+      assert.equal(boss.height,[92,68,84,124][boss.type]);
       damageEnemy(boss,boss.maxHP,true);
     }
     completeStage();
@@ -467,7 +526,7 @@ function simulate() {
   }
   save.upgrades.forEach((_, i) => gearSteps.forEach(() => buy("upgrade", i)));
   weapons.forEach((_, i) => equipWeapon(i));
-  assert.equal(500000 - save.wallet, 291168);
+  assert.equal(500000 - save.wallet, 262061);
   weapons.forEach((w, i) => {
     for(let j=0;j<4;j++){
       const before = weaponValues(i);
@@ -480,7 +539,7 @@ function simulate() {
     }
     assert.equal(fireDelay(i), w.delay / 1.75);
   });
-  assert.equal(500000 - save.wallet, 397953);
+  assert.equal(500000 - save.wallet, 358136);
   save.autoFire = true;
   save.weapon = 2;
   save.mode = 0;
@@ -530,12 +589,13 @@ function testItems() {
   assert.equal(effects.speed,4);
   p.safe=0;
   hurt(false,true);
-  assert.deepEqual([effects.shield,effects.jump,effects.double,p.hp],[11,3,30,35]);
+  assert.deepEqual([effects.shield,p.shield,effects.jump,effects.double,p.hp],[undefined,28,3,30,35]);
+  activateItem("shield");
   hurt(true);
-  assert.deepEqual([effects.shield,p.shield,build.hp],[11,30,60]);
+  assert.deepEqual([effects.shield,p.shield,build.hp],[12,28,60]);
   start(0,true);
   assert.deepEqual(loot.map(o=>o.key),initial);
-  assert.deepEqual([effects.shield,effects.double,build.hp,p.hp],[11,30,60,15]);
+  assert.deepEqual([effects.shield,effects.double,build.hp,p.hp],[12,30,60,15]);
   completeStage();
   start(1,false,true);
   assert.equal(build.hp,60);
@@ -556,9 +616,9 @@ function testItems() {
   assert.deepEqual(effects,{});
   assert.equal(build.hp,50);
   const enemy=mobs[0];
-  enemy.x=p.x+30;
+  enemy.x=p.x+115;
   enemy.y=p.y;
-  const elite={...enemy,elite:true},far={...enemy,x:p.x+100};
+  const elite={...enemy,elite:true},far={...enemy,x:p.x+itemValue("bomb")+1};
   mobs=[enemy,elite,far];
   boss=makeBoss();
   boss.x=p.x;
@@ -590,14 +650,18 @@ function testItems() {
   p.grace=0;
   buffer=0.1;
   step(1/120);
-  assert(p.flapped && p.v<0);
+  assert(p.flapsUsed===1 && p.v < -280);
+  p.v=1;
+  buffer=0.1;
+  step(1/120);
+  assert(p.flapsUsed===2 && p.v < -280);
   p.v=1;
   buffer=0.1;
   step(1/120);
   assert(p.v>0);
   buffer=0;
   for(let i=0;i<80;i++) step(1/120);
-  assert(p.ground && !p.flapped);
+  assert(p.ground && p.flapsUsed===0);
   for(let i=0;i<5;i++) activateItem("extra");
   assert.equal(build.hp,80);
   saveRun();
@@ -641,6 +705,7 @@ function testItems() {
     assert.equal(save.reserved,undefined,k);
     if(k==="medkit") assert.equal(p.hp,24);
     else if(k==="bomb") assert(mobs[0].dead);
+    else if(k==="double") assert.equal(effects.double,39); // purchased pack includes 15 bonus uses
     else assert.equal(effects[k],itemValue(k),k);
   }
   for(const k of exclusions[3]) {
@@ -660,6 +725,7 @@ function testItems() {
     for(const i of maps.keys()) for(let sample=0;sample<6;sample++) {
       start(i);
       for(const o of loot) if (!o.type) {
+        if(m.warden && o.x>=boss.left-9) { assert(o.dead); continue; }
         coins++;
         assert(!o.dead && coinSite(o.x,o.y),[difficulty,i,o.x,o.y].join("/"));
         for(const b of blocks) for(const fraction of (b.lift?[0,0.5,1]:[0])) {
@@ -816,7 +882,7 @@ function testJournal() {
   const earned=save.wallet;
   settleLeg(true);
   settleLeg(true);
-  assert.equal(save.wallet,earned+150);
+  assert.equal(save.wallet,earned+400);
   assert.equal(save.bestLegs,2);
   leaveActivity();
   beginActivity("expedition");

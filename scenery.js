@@ -18,6 +18,10 @@ function sprite(rows, x, y, pal, s = 1, flip = false) {
     }
   });
 }
+function heroHover(model,scale) {
+  if (model!==10) return 0;
+  return scale===1 ? 4+(save.reduceMotion?0:R(Math.sin(t*5))) : 2;
+}
 function hero(x, y, s, face, run, jump, model = save.hero, dye = save.skin) {
   let f = Math.floor(t * 11) % 4,
     h = (run && f % 2) || (!run && Math.sin(t * 4) > 0) ? 1 : 0;
@@ -51,8 +55,7 @@ function hero(x, y, s, face, run, jump, model = save.hero, dye = save.skin) {
   }
   const part = (rows, dy) => sprite(rows, x, y + dy * s, pal, s, face < 0);
   if (special) {
-    const float=model===10 && run ? -2-(save.reduceMotion?0:R(Math.sin(t*7))) : 0;
-    part(special.rows,float);
+    part(special.rows,-heroHover(model,s)/s);
     if (model===11 && !save.reduceMotion) {
       const phase=Math.floor(t*6)%3;
       part(["....g...........l...",".............e......"],2-phase);

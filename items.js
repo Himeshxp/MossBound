@@ -18,8 +18,8 @@ const items = {
   cloak: ["INVISIBILITY",3,6,"BREAKS TARGET LOCK. CONTACT AND SHOTS STILL HURT."],
   freeze: ["TIME FREEZE",4,4,"STOPS FOES AND THEIR SHOTS. CONTACT STILL HURTS."]
 };
-const limits = {speed:8,jump:8,feather:15,wings:35,lift:190,armor:30,double:15,
-  bomb:82,extra:10,maxExtra:30,bossSlow:40};
+const limits = {speed:8,jump:8,feather:15,wings:55,lift:300,flaps:2,armor:30,double:15,
+  bomb:132,extra:10,maxExtra:30,bossSlow:40};
 const exclusions = {3:["medkit","shield","armor","extra"]};
 const gearKeys=["shield","magnet","freeze","medkit","reach","bounty",
   ...Object.keys(items).filter(k=>!["shield","magnet","freeze","medkit"].includes(k))];
@@ -27,21 +27,21 @@ const gearKeys=["shield","magnet","freeze","medkit","reach","bounty",
 // while a rank improves every future pickup. Doubler must pay for itself.
 const gearCosts = {
   //        reserve, first rank
-  medkit: [90,270],
-  magnet: [117,342],
-  speed: [135,396],
-  jump: [144,432],
-  feather: [162,468],
-  shield: [288,810],
-  double: [22,540],
-  armor: [243,684],
-  bomb: [270,720],
-  wings: [378,945],
-  extra: [522,1125],
-  cloak: [324,792],
-  freeze: [630,1260],
-  reach: [null,450],
-  bounty: [null,1080]
+  medkit: [81,243],
+  magnet: [105,308],
+  speed: [122,356],
+  jump: [130,389],
+  feather: [146,421],
+  shield: [259,729],
+  double: [20,486],
+  armor: [219,616],
+  bomb: [243,648],
+  wings: [340,851],
+  extra: [470,1013],
+  cloak: [292,713],
+  freeze: [567,1134],
+  reach: [null,405],
+  bounty: [null,972]
 };
 function pickupPrice(k) {
   return gearCosts[k][0];
@@ -79,6 +79,37 @@ function addBonusPickups(seed) {
     if (!--extra) break;
   }
 }
+// Relocate only rolled bombs. Keep loot order and RNG unchanged for saved runs.
+function placeBombs() {
+  const bombs=loot.filter(o=>!o.dead && o.key==="bomb");
+  if (!bombs.length) return;
+  const end=(m.warden ? arenaStart(level) : m.end)*T-T;
+  const targets=mobs.filter(e=>!e.dead && !e.elite && e.x<end);
+  const placed=[];
+  for (const bomb of bombs) {
+    let best, high=-Infinity;
+    for (const b of blocks) {
+      if (b.lift) continue;
+      const y=b.y-T;
+      for (let x=b.x+T/2;x<b.x+b.w;x+=T) {
+        if (x<6*T || x>=end || !coinSite(x,y)) continue;
+        if (loot.some(o=>o!==bomb && !o.dead && Math.abs(o.x-x)<17 && Math.abs(o.y-y)<20)) continue;
+        if (placed.some(o=>Math.abs(o.x-x)<limits.bomb*1.5)) continue;
+        // Leave room for the pickup to trigger before the player reaches its centre.
+        const nearby=targets.filter(e=>bombTarget(e,limits.bomb-19,x,y));
+        if (!nearby.length) continue;
+        const between=nearby.some(e=>e.x<x) && nearby.some(e=>e.x>x);
+        const farthest=Math.max(...nearby.map(e=>Math.hypot(e.x-x,e.y-e.height/2-y)));
+        const distance=nearby.length===1 ? Math.abs(nearby[0].x-x-3*T) : farthest;
+        const score=Math.min(3,nearby.length)*500+(between?200:0)-distance
+          -Math.abs(x-bomb.x)*0.01;
+        if (score>high) { best={x,y}; high=score; }
+      }
+    }
+    if (best) Object.assign(bomb,best);
+    placed.push(bomb);
+  }
+}
 function normalizeGear(ranks) {
   // Earlier purchases bundled these four durations with Shield or Magnet.
   return gearKeys.map((k,i)=>{
@@ -89,7 +120,7 @@ function normalizeGear(ranks) {
 }
 function itemValue(k,rank=save.upgrades[gearKeys.indexOf(k)]) {
   switch (k) {
-    case "shield": return 25+5*rank+(save.hero===5?5:0);
+    case "shield": return 12+3*rank+(save.hero===5?5:0);
     case "medkit": return 30+5*rank;
     case "reach": return 4*rank;
     case "bounty": return rank;
@@ -143,8 +174,8 @@ function useReserved() {
   delete save.reserved;
   saveRun();
 }
-function bombTarget(e,radius) {
-  return !e.dead && !e.elite && Math.hypot(e.x-p.x,e.y-e.height/2-p.y+11)<=radius;
+function bombTarget(e,radius,x=p.x,y=p.y-11) {
+  return !e.dead && !e.elite && Math.hypot(e.x-x,e.y-e.height/2-y)<=radius;
 }
 function magnetRange() {
   return (save.hero===6?158:110)+itemValue("reach");
@@ -184,6 +215,7 @@ function flashItem(k,seconds=0.6) {
 }
 function mitigate(damage,voidHit) {
   if (voidHit) return damage;
+  if (save.hero===9) damage=Math.max(1,damage-2);
   if (effects.armor) damage = Math.round(damage*(1-limits.armor/100));
   if (stats.guardPoints) {
     const used=Math.min(stats.guardPoints,damage);
@@ -258,6 +290,7 @@ function collectLoot(d) {
     if (r>=(o.type?19:reach)) continue;
     if (o.type>=2) {
       if (!activateItem(o.key)) continue;
+      trackQuest({type:"pickup"});
     } else {
       burst(o.x,o.y,"#ffdc59",6);
       fx(o.type?"item":"coin");

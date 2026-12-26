@@ -37,8 +37,15 @@ function masteryLevel(id) {
 }
 function awardMastery(event) {
   const xp={kill:2,clear:20,boss:30}[event];
-  if (xp && !stats.debug && !isPractice())
-    save.mastery[save.hero]=Math.min(2900,save.mastery[save.hero]+xp);
+  if (!xp || stats.debug || isPractice()) return;
+  const id=save.hero, before=masteryLevel(id);
+  save.mastery[id]=Math.min(2900,save.mastery[id]+xp);
+  const level=masteryLevel(id);
+  if (level>before) {
+    const slot=skinLevels.indexOf(level);
+    const skin=slot>=0 && skinAction(id,skinOrder[id][slot])==="CLAIM";
+    milestonesQueue.push({title:"LEVEL UP",text:heroes[id][0]+"   LV "+level+(skin?"   SKIN READY":"")});
+  }
 }
 function badgeName(id,index) {
   return heroes[id][0]+" "+(badgeNames[index] || "THE LEGEND");
@@ -165,7 +172,7 @@ function prepareActivityStage() {
     mobs=[]; loot=[]; m.spikes=[];
     p.x=boss.left+12;
     p.y=13*T;
-    cam=(m.end+4)*T-W;
+    cam=arenaCamera(boss);
     warden(0,p.y,false);
   } else if (activity.route==="rest") p.hp=Math.min(p.hp+15,build.hp);
   else if (activity.route==="den") {
@@ -221,7 +228,7 @@ function activityResult() {
   for (const x of [189,387]) star(x,44,cream,1.4);
   label(heading,288,36,3,"#501530");
   label(heading,288,33,3,cream);
-  label(isPractice()?activityHeading():"EXPEDITION",288,82,2,accent);
+  label(isPractice()?activityHeading():"CHALLENGE MODE",288,82,2,accent);
   captionBox(288,108,262,86,37);
   label("TIME   "+timeLabel(stats.seconds),288,121,2,cream);
   if (isPractice()) {
@@ -241,13 +248,14 @@ const trails={
   rest:["SANCTUARY","HEAL 15 HP ON ENTRY","medkit"],
   den:["MONSTER DEN","TOUGHER FOES AND A RARE ITEM","shield"]
 };
+const challengeReward=200;
 function expeditionScreen() {
-  backdrop("EXPEDITION");
+  backdrop("CHALLENGE MODE");
   captionBox(288,70,274,132,65);
   label("THREE TRAILS AND A BOSS",288,81,2,gold);
   label("CHOOSE A ROUTE AT EACH FORK",288,104);
   label("MEDIUM   NO CHECKPOINTS OR REVIVES",288,119,1,"#ffc8df");
-  label("BANK 75 COINS PER LEG",288,145,2,"#85ffcf");
+  label("BANK "+challengeReward+" COINS PER LEG",288,145,2,"#85ffcf");
   label("OR RISK THE BONUS AND CONTINUE",288,167);
   label("BEST   "+save.bestLegs+(save.bestLegs===1?" LEG":" LEGS"),288,184,1,gold);
   button("START",288,226,156,()=>beginActivity("expedition"),true);
@@ -284,6 +292,7 @@ function offerRoutes() {
     run.hp<max.hp+(run.stats.effects?.extra||0)),rng);
   if (routes.slice(0,2).some((route,i)=>route==="rest" && bonuses[i].key==="hp")) [routes[0],routes[1]]=[routes[1],routes[0]];
   a.options=routes.slice(0,2).map((key,i)=>({key,map:choices[i],bonus:bonuses[i]}));
+  a.popupAt=t;
   state="routes";
 }
 function selectRoute(option) {
@@ -298,15 +307,34 @@ function selectRoute(option) {
   p.hp=run.hp;
   p.shield=run.shield;
 }
+function challengePopup(title,bank=false) {
+  if (activity.started) world();
+  else menuVista("grove");
+  const u=save.reduceMotion ? 1 : Math.min(1,(t-activity.popupAt)/0.24);
+  ctx.save();
+  ctx.globalAlpha=u*0.48;
+  rect(0,0,W,H,"#091329");
+  ctx.globalAlpha=Math.min(1,u*3);
+  const scale=1+0.22*(u-1)**2*(3*(u-1)+2);
+  ctx.translate(288,162);
+  ctx.scale(scale,scale);
+  ctx.translate(-288,-162);
+  const width=bank?366:406;
+  menuFrame(288-width/2,37,width,252,bank?"dawn":"grove");
+  label(title,288,50,2,gold);
+  if (save.quality && !save.reduceMotion) {
+    for (const dir of [-1,1]) star(288+dir*(82+u*12),57,gold,1+Math.sin(u*Math.PI));
+  }
+}
 function routeScreen() {
-  backdrop("CHOOSE A TRAIL");
+  challengePopup("CHOOSE A TRAIL");
   const a=activity;
   captionNote("LEG "+(a.legs+1)+"   /   TRAIL "+(a.path.length+1)+" OF 3   /   "+a.pending+" COINS AT RISK",288,75,cream);
   a.options.forEach(option=>{
-    const x=176+224*a.options.indexOf(option);
+    const x=193+190*a.options.indexOf(option);
     const [name,description]=trails[option.key];
     const bonus=option.bonus;
-    captionBox(x,88,212,152,68);
+    captionBox(x,90,182,148,66);
     itemSprite(bonus.icon,x,109,2);
     label(bonus.name,x,126,2,gold);
     label(bonus.text,x,145,1,"#90ffea");
@@ -315,7 +343,8 @@ function routeScreen() {
     label(maps[option.map].name.toUpperCase(),x,188);
     button("ENTER",x,215,148,()=>selectRoute(option));
   });
-  button("QUIT",288,270,128,leaveActivity);
+  button("QUIT",288,260,128,leaveActivity);
+  ctx.restore();
 }
 function activityClear() {
   if (state!=="play") return;
@@ -333,8 +362,9 @@ function activityClear() {
   if (a.route==="treasure") earn(15);
   if (a.arena) {
     a.legs++;
-    a.pending+=75;
+    a.pending+=challengeReward;
     save.bestLegs=Math.max(save.bestLegs,a.legs);
+    a.popupAt=t;
     state="bank";
   } else if (a.path.length===3) enterArena();
   else offerRoutes();
@@ -343,19 +373,21 @@ function activityClear() {
 function settleLeg(cash) {
   if (state!=="bank" || !activity.pending) return;
   if (!cash) return beginLeg();
+  trackQuest({type:"bank"});
   activity.banked=activity.pending;
   save.wallet+=activity.pending;
   endActivity(true);
 }
 function bankScreen() {
-  backdrop("LEG COMPLETE","dawn");
+  challengePopup("LEG COMPLETE",true);
   captionBox(288,78,306,126,47);
   label(activity.pending+" BONUS COINS",288,96,2,gold);
-  label("CASH OUT NOW OR PLAY ANOTHER LEG FOR 75 MORE",288,137);
+  label("CASH OUT NOW OR PLAY ANOTHER LEG FOR "+challengeReward+" MORE",288,137);
   label("DEFEAT OR QUITTING LOSES THE UNBANKED BONUS",288,159,1,"#ffa98e");
   label("YOUR OTHER COINS ARE SAFE",288,182);
-  button("CASH OUT",182,233,178,()=>settleLeg(true),true);
-  button("CONTINUE",394,233,178,()=>settleLeg(false));
-  captionNote("BACK FORFEITS THE BONUS",288,273,cream);
+  button("CASH OUT",202,228,164,()=>settleLeg(true),true);
+  button("CONTINUE",374,228,164,()=>settleLeg(false));
+  captionNote("BACK FORFEITS THE BONUS",288,262,cream);
+  ctx.restore();
 }
 

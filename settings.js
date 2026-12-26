@@ -7,7 +7,7 @@ const keyDefaults = {
 };
 const keyTitles = {left:"LEFT",right:"RIGHT",jump:"JUMP",run:"RUN",fire:"ATTACK",
   use:"INTERACT",pause:"PAUSE",restart:"RESTART",mute:"MUTE",fullscreen:"FULLSCREEN"};
-const keyActions = {jump:"SPACE",fire:"FIRE",use:"E",pause:"P",restart:"R",mute:"M",fullscreen:"F"};
+const keyActions = {jump:"SPACE",fire:"FIRE",use:"E",pause:"P",mute:"M",fullscreen:"F"};
 let inputType = "keyboard", captureKey, settingsTab = 0, settingMessage = "", messageUntil = 0;
 const pressedCodes = new Set();
 function activeInput(type) {
@@ -61,6 +61,13 @@ function handleKeys(e) {
   }
   if (e.metaKey || (e.ctrlKey && !assigned("ControlLeft") && !assigned("ControlRight"))) return;
   const key = assigned(code);
+  if (key==="restart" && (state==="play" || state==="pause")) {
+    if (e.shiftKey && !e.repeat && !e.ctrlKey && !e.altKey && launchAt<0) {
+      e.preventDefault();
+      restartCurrent();
+    }
+    return;
+  }
   if (code === "Escape") {
     if (!e.repeat) action("ESC");
     return;
@@ -73,7 +80,7 @@ function handleKeys(e) {
     return;
   }
   if (e.repeat) return;
-  if (state === "pause" && ["pause","restart","mute","fullscreen"].includes(key)) return action(keyActions[key]);
+  if (state === "pause" && ["pause","mute","fullscreen"].includes(key)) return action(keyActions[key]);
   if (["mute","fullscreen"].includes(key) && !/^(Arrow|Enter|Space|Key[WASD])/.test(code)) return action(keyActions[key]);
   const nav = code.replace("Key","").replace("Arrow","").toUpperCase();
   if (["ENTER","SPACE","LEFT","RIGHT","DOWN","UP","W","A","S","D","I"].includes(nav)) action(nav);
@@ -131,7 +138,7 @@ function keyboardPage() {
       const cx = R(x+73+width*(i+0.5));
       const waiting = captureKey?.[0] === key && captureKey[1] === i;
       button("",cx,y,width,() => {captureKey = [key,i]; messageUntil = 0;},waiting);
-      const text = waiting ? "?" : keyName(code);
+      const text = (key==="restart" ? "SHIFT + " : "") + (waiting ? "?" : keyName(code));
       const parts = text.length*6 > width-9 ? [text.slice(0,6),text.slice(6)] : [text];
       parts.forEach((part,j) => label(part,cx,y-4+(parts.length>1 ? j*9-4 : 0),1,waiting ? ink : cream));
     });

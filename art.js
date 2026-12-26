@@ -1,4 +1,4 @@
-const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!?/.&i";
+const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!?/.&i%+:";
 const glyphs = [
   "0e11111f111111",
   "1e11111e11111e",
@@ -43,6 +43,9 @@ const glyphs = [
   "00000000000606",
   "0c12140c151209",
   "04000c0404040e",
+  "19190204081313",
+  "0004041f040400",
+  "00040400040400",
 ];
 // Precompute the bitmap font so HUD updates do not parse hex per pixel row.
 const fontRows = glyphs.map(glyph =>
@@ -54,7 +57,7 @@ const compactX=[0,1,2,4,5,6],compactY=[0,1,3,4,5,6,8,9];
 function menuTextWidth(text) { return String(text).length*10-2; }
 function label(str, x, y, s = 1, c = cream, pad = 0) {
   str = String(str);
-  if (s==="compact" || (s===2 && !pad && state!=="play" && state!=="dying")) {
+  if (s==="compact" || s==="banner" || (s===2 && !pad && state!=="play" && state!=="dying")) {
     const small=s==="compact", xs=small?compactX:menuX, ys=small?compactY:menuY;
     x=R(x-(small?str.length*7-1:menuTextWidth(str))/2);
     if (!small) y+=2;
@@ -206,7 +209,7 @@ function button(name, x, y, w, run, bright = false, icon = false) {
   }
   const isBack = name === "BACK",
     a = x - w / 2;
-  const red = isBack || name === "RESET DATA" || name === "ERASE ALL";
+  const red = isBack || name === "END RUN" || name === "RESET DATA" || name === "ERASE ALL";
   const c = bright && !red ? ink : cream;
   const rim = hot ? cream : red ? "#87233d" : bright ? "#9d521d" : "#142b44";
   const face = red
@@ -276,7 +279,7 @@ function rewardDot(x,y) {
   label("!",x,y-4,1,ink);
 }
 function homeButton(id,name,x,y,run,colors,side=false,ready=false) {
-  const w=side?(mobileScreen?62:54):(mobileScreen?202:190);
+  const w=side?(mobileScreen?62:54):(mobileScreen?210:204);
   const h=side?(mobileScreen?50:46):(mobileScreen?38:34);
   const hit=q=>Math.abs(x-q.x)<w/2 && Math.abs(y-q.y)<h/2+2;
   const hot=keyboardFocus?focusIndex===buttons.length:hit(pointer);
@@ -365,7 +368,7 @@ function menu() {
   const resume=save.run;
   if (resume) button("CONTINUE",439,90,134,()=>start(resume.level,true),true,true);
   homeButton("arcade","ARCADE MODE",x,122,()=>choose(0),["#ffd04c","#cc7522","#fff9b9"]);
-  homeButton("expedition","EXPEDITION",x,172,()=>state="expedition",["#147d77","#0c4556","#51dfbb"]);
+  homeButton("expedition","CHALLENGE MODE",x,172,()=>state="expedition",["#147d77","#0c4556","#51dfbb"]);
   homeButton("bosses","BOSSES",x,222,()=>state="bosses",["#b04355","#702a47","#ff9480"]);
   homeButton("settings","SETTINGS",x,272,()=>{
     back="menu";
@@ -620,12 +623,12 @@ function world() {
     const [x, , n] = spike;
     if (x * T < scroll + W && (x + n) * T > scroll) drawHazard(hazardPose(m, spike, time));
   }
-  for (const o of loot) {
+  if (!inArena()) for (const o of loot) {
     if (o.dead || o.x <= scroll - 15 || o.x >= scroll + W + 15) continue;
     if (o.key) itemToken(o);
     else pickup(o.x, o.y + (save.reduceMotion || !save.quality ? 0 : Math.sin(time * 4 + o.x) * 2), o.type, true);
   }
-  for (const e of mobs) if (!e.dead && e.x > scroll - 30 && e.x < scroll + W + 30) monster(e);
+  if (!inArena()) for (const e of mobs) if (!e.dead && e.x > scroll - 30 && e.x < scroll + W + 30) monster(e);
   threats();
   drawRaid();
   if (!outside) {
@@ -644,7 +647,7 @@ function world() {
     if (boss?.hp) panel(a - 13, b - 53, 26, 54, "#693456");
     star(a, b - 30 + Math.sin(t * 4) * 4, cream, 2);
     const [cx, cy] = m.chest;
-    if (!chest && (Math.abs(p.x - cx * T) > 65 || p.y < (cy - 3) * T)) {
+    if (hasTreasureRoom() && !chest && (Math.abs(p.x - cx * T) > 65 || p.y < (cy - 3) * T)) {
       for (let i = -30; i < 30; i += 6) {
         const h = 42 + R(noise(i) * 12);
         rect(cx * T + i, cy * T - h, 6, h, "#292740");
@@ -656,8 +659,9 @@ function world() {
   drawArrival();
   drawItemEffects();
   if (state === "dying") drawDefeat();
-  else if (save.reduceMotion || p.safe <= 0 || Math.floor(time * 15) % 2 || (p.safe <= 1 && p.hp === build.hp)) {
-    if (save.reduceMotion && p.safe > 0) ctx.globalAlpha = 0.75;
+  else {
+    if (p.safe>0 && (save.reduceMotion || Math.floor(time*24)%2))
+      ctx.globalAlpha=save.reduceMotion?0.8:0.55;
     if (effects.cloak) ctx.globalAlpha *= 0.55;
     hero(R(p.x), R(p.y), 1, p.face, Math.abs(p.u) > 10, !p.ground);
     ctx.globalAlpha = 1;
@@ -672,21 +676,23 @@ function world() {
     label(hit.text,hit.x,y,1,hit.color);
     ctx.globalAlpha=1;
   }
-  for (let o of particles) rect(o.x, o.y, 3, 3, o.c);
+  for (const o of particles) {
+    if (!o.smoke) rect(o.x,o.y,3,3,o.c);
+    else {
+      ctx.globalAlpha=Math.min(0.65,o.life*3);
+      const size=R(6-o.life*12);
+      rect(o.x,o.y,size,size,o.c);
+      ctx.globalAlpha=1;
+    }
+  }
   ctx.restore();
   itemOverlay();
   drawStatus();
+  if (state==="routes" || state==="bank") return;
   if (boss?.victory > 0) victoryBanner();
-  weaponStatus();
-  if (boss?.active && boss.hp) {
-    panel(183, 43, 210, 20, ink);
-    label(boss.name + "   " + boss.hp + " / " + boss.maxHP + " HP", 288, 46, 1, gold);
-    rect(193, 56, 190, 4, "#563245");
-    rect(193, 56, (190 * boss.hp) / boss.maxHP, 4, "#ff6552");
-  }
   if (state === "dying") return;
   if (boss?.active && boss.hp && boss.cycle === 0) {
-    const y = touchUI ? 65 : 272;
+    const y = touchUI ? 58 : 272;
     hudPlate(181,y,214,34);
     label("AFTER THE BOSS LANDS",288,y+6,1,cream);
     label("JUMP ON THE GLOWING PLUS",288,y+19,1,gold);
@@ -707,7 +713,7 @@ function world() {
     }
   }
   if (tip && !(touchUI && boss?.active)) {
-    const width = tip.length*6+22, y = touchUI ? 68 : 293;
+    const width = tip.length*6+22, y = touchUI ? (milestonesQueue.length?77:58) : 293;
     hudPlate(288-width/2,y,width,21);
     label(tip,288,y+7,1,gold);
   }
@@ -733,52 +739,116 @@ function hudPlate(x, y, w, h) {
   panel(x, y, w, h, "#12304bdf", 5);
   rect(x + 6, y, w - 12, 1, "#a9e2ef88");
 }
+// Queue simultaneous rewards without pausing play or collecting coins automatically.
+function drawMilestones() {
+  const reward=milestonesQueue[0];
+  if(!reward) return;
+  if(state==="menu" || state==="quests") { milestonesQueue.length=0; return; }
+  if(!["play","between","over","won","bank","routes","activityResult"].includes(state)) return;
+  if(reward.start==null) {
+    reward.start=t;
+    milestoneChime(reward.title==="LEVEL UP");
+  }
+  const age=t-reward.start;
+  if(age>=1.65) { milestonesQueue.shift(); return; }
+  const motion=save.quality && !save.reduceMotion;
+  const fade=motion?clamp(Math.min(age*8,(1.65-age)*5),0,1):1;
+  const y=(state==="play" ? (boss?.active?111:34) : state==="between"?42:1)-R(8*(1-fade));
+  const color=reward.title==="LEVEL UP"?gold:"#7affe2";
+  const w=Math.max(182,reward.text.length*6+24);
+  ctx.save();
+  ctx.globalAlpha=fade;
+  panel(288-w/2,y,w,34,color,6);
+  panel(289-w/2,y+1,w-2,32,"#251633",5);
+  label(reward.title,288,y+3,"banner",color);
+  label(reward.text,288,y+21);
+  for(const dir of [-1,1]) {
+    star(288+dir*(w/2-10),y+9,color,1.1);
+    if(motion && w<200) for(let i=0;i<6;i++) {
+      const u=(age+i/6)%1;
+      star(288+dir*(w/2+5+u*21),y+29-u*32+Math.sin(i)*9,i%2?color:cream,1-u);
+    }
+  }
+  ctx.restore();
+}
+// One horizontal scorecard. Fit the actual digits first, then give the
+// remaining space to the stage name. Keep the touch controls clear at x=494.
+function drawScoreStrip() {
+  const seconds=Math.floor(stats.seconds);
+  const timer=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+  const difficulty=activity?"MEDIUM":modes[runMode()];
+  const armed=weapons[save.weapon] && !outside;
+  const fighting=boss?.active && boss.hp;
+  const pitch=mobileScreen?7:6;
+  const timeWidth=Math.max(42,timer.length*pitch+10);
+  const modeWidth=Math.max(51,difficulty.length*pitch+12);
+  let scoreText=activity?activityStatus():points()+" PTS";
+  if(!activity && scoreText.length>10) scoreText=String(points());
+  const scoreWidth=Math.max(63,scoreText.length*pitch+12);
+  const scoreX=492-scoreWidth,modeX=scoreX-modeWidth,timeX=modeX-timeWidth;
+  const stageEnd=timeX-(armed?57:0);
+  const stageWidth=stageEnd-172;
+  const height=mobileScreen?18:16;
+  function cell(text,left,right,color) {
+    const large=mobileScreen && text.length*7<=right-left-6;
+    label(text,R((left+right)/2),4+Math.floor((height-(large?9:7))/2),large?"compact":1,color);
+  }
+  hudPlate(172,4,320,height);
+  panel(scoreX,4,scoreWidth,height,"#573619",4);
+  rect(scoreX+4,4,scoreWidth-8,1,gold);
+  for(const x of armed?[stageEnd,timeX,modeX]:[timeX,modeX]) rect(x,7,1,height-6,"#66849a");
+  cell(timer,timeX,modeX,cream);
+  cell(difficulty,modeX,scoreX,"#99ebff");
+  cell(scoreText,scoreX,492,"#ffdf72");
+  if(armed) weaponStatus(stageEnd,timeX,cell,height);
+  let title=activity?activityHeading():stageNumber()+" "+m.name.toUpperCase();
+  if(fighting) {
+    title=boss.name+" "+boss.hp+"/"+boss.maxHP;
+    if(title.length*6>stageWidth-6) title=boss.name+" "+boss.hp;
+    if(title.length*6>stageWidth-6) title=boss.name;
+  } else if(title.length*6>stageWidth-6) {
+    title=activity?activityHeading().replace("   "," "):"STAGE "+stageNumber();
+  }
+  cell(title,172,stageEnd,fighting?gold:cream);
+  if(!outside) {
+    const progress=fighting?boss.hp/boss.maxHP:clamp(p.x/(m.end*T),0,1);
+    rect(176,height+2,stageWidth-8,2,fighting?"#653442":"#425276");
+    rect(176,height+2,(stageWidth-8)*progress,2,fighting?"#ff6552":"#68ebbf");
+  }
+}
 function drawStatus() {
   ctx.save();
   if (p.y < 66) ctx.globalAlpha = 0.46;
-  hudPlate(8, 8, 139, 35);
-  for (const [title, y, value, max, color] of [
-    ["HP", 15, p.hp, build.hp, "#ff6066"],
-    ["SH", 28, p.shield, build.shield, "#4edbff"],
+  hudPlate(6,4,103,22);
+  const hpIcon=[".rrr.rrr.","rwwrrrrrr","rwrrrrrrr","rrrrrrrrr",".rrrrrrr.","..rrrrr..","...rrr...","....r...."];
+  const shieldIcon=[".ccccccc.",".cwwbbbc.",".cwbbbbc.",".cbbbbbc.",".cbbbbbc.","..cbbbc..","...cbc...","....c...."];
+  for(const [icon,y,value,max,color] of [
+    [hpIcon,6,p.hp,build.hp,"#ff6066"],[shieldIcon,16,p.shield,build.shield,"#4edbff"]
   ]) {
-    label(title, 22, y, 1, color);
-    rect(35, y, 59, 7, "#466078");
-    rect(35, y, (59 * value) / max, 7, color);
-    rect(35, y, (59 * value) / max, 2, "#ffffff66");
-    label(value + "/" + max, 119, y);
+    sprite(icon,10,y,{w:cream,r:"#ff5366",c:"#91faff",b:"#308cea"});
+    rect(22,y+1,36,5,"#466078");
+    const fill=36*value/max;
+    rect(22,y+1,fill,5,color);
+    rect(22,y+1,fill,1,"#ffffff88");
+    label(value+"/"+max,82,y);
   }
-  hudPlate(151, 8, 55, 35);
-  // The HUD clock continues across vault transitions, unlike level time.
+  if (canAirJump() && p.air) star(105,23,"#8fffff",0.75);
+  hudPlate(112,4,56,22);
   const age=t-coinPulse;
-  if (itemMotion() && age>=0 && age<0.21) itemRing(164,18,7+25*age,gold,1);
-  pickup(164, 18, 0);
-  label(stats.coins, 187, 15, 1, gold);
-  pickup(164, 33, 1);
-  label(shards + "/3", 187, 30);
-  hudPlate(216, 8, 144, 35);
-  label(activity ? activityHeading() : stageNumber() + "  " + m.name.toUpperCase(), 288, 14);
-  const start = 226,
-    width = 124;
-  rect(start, 32, width, 4, "#45647d");
-  rect(start, 32, width * Math.min(1, p.x / (m.end * T)), 4, "#68ebbf");
-  if (!outside && mode < 2 && !activity) {
-    const x = start + (width * m.flag) / m.end;
-    rect(x, 24, 2, 13, cream);
-    rect(x + 2, 24, 6, 5, checkpoint ? gold : "#ff626e");
-  }
-  rect(start + width - 2, 30, 2, 8, cream);
-  hudPlate(370, 8, 126, 35);
-  label(clockText(), 401, 15);
-  label(activity ? "MEDIUM" : modes[runMode()], 462, 15, 1, "#9fe5f5");
-  label(activity ? activityStatus() : points() + " PTS", 433, 29, 1, gold);
-  if (canAirJump() && p.air) star(139, 40, "#8fffff");
+  if (itemMotion() && age>=0 && age<0.21) itemRing(121,10,5+25*age,gold,1);
+  sprite(["..gggg..",".gyyyyg.","gywwgyyg","gyyggyyg","gyyggyyg",".gyyyyg.","..gggg.."],117,6,{g:"#ef8e11",y:gold,w:cream});
+  sprite(["..wwww..",".wccccw.","wccccccb",".cbbbbd.","..cbbd..","...dd..."],117,17,{w:cream,c:"#68f7ff",b:"#139bea",d:"#3d56c1"});
+  label(stats.coins,146,6,1,gold);
+  label(shards+"/3",146,16);
+  drawScoreStrip();
   itemHud();
   const condition = (outside?.m ?? m).condition;
   if (condition) {
-    const x = boss?.active ? 481 : 288, y = boss?.active ? 74 : 46;
-    hudPlate(x-82,y,164,17);
+    const y=29;
     const title = condition.coins && effects.double ? "3X COINS" : condition.label;
-    label(title+"   "+condition.left+" LEFT",x,y+5,1,condition.coins ? gold : "#ffa48a");
+    const text=title+"  "+condition.left+" LEFT", width=text.length*6+10;
+    hudPlate(514-width,y,width,15);
+    label(text,514-width/2,y+4,1,condition.coins ? gold : "#ffa48a");
   }
   ctx.restore();
 }
@@ -799,7 +869,7 @@ function draw(q) {
   else if (state === "tune") tune();
   else if (state === "armory") armory();
   else if (state === "shop") shop();
-  else if (["modes", "info"].includes(state)) difficulty();
+  else if (state === "modes") difficulty();
   else if (state === "levels") worldMap();
   else {
     if (state === "menu") menu();
@@ -813,33 +883,35 @@ function draw(q) {
   }
   purchaseEffects();
   drawRewards();
+  drawMilestones();
   if (!save.reduceMotion && state === "play" && arrival && !arrival.revived && t - arrival.at < 0.2) {
     const w = W / 2 * (1 - (t - arrival.at) / 0.2) ** 3;
     rect(0, 0, w, H, ink);
     rect(W - w, 0, w, H, ink);
   }
   const radius=mobileScreen?19:14;
+  const iconY=state==="play"?15:23;
   function icon(x, fn) {
-    buttons.push({ hit: (q) => Math.abs(q.x - x) < radius && Math.abs(q.y - 23) < radius, run: fn });
+    buttons.push({ hit: (q) => Math.abs(q.x - x) < radius && q.y > iconY-radius && q.y < 23+radius, run: fn });
     const hot = buttons.at(-1).hit(pointer);
-    const r=mobileScreen?16:13;
-    panel(x-r, 23-r, 2*r, 2*r, hot ? "#32869a" : "#173450eb");
-    rect(x - 9, 24-r, 18, 1, hot ? cream : "#7ea6b8");
+    const r=state==="play"?11:mobileScreen?16:13;
+    panel(x-r, iconY-r, 2*r, 2*r, hot ? "#32869a" : "#173450eb");
+    rect(x - 9, iconY+1-r, 18, 1, hot ? cream : "#7ea6b8");
   }
   icon(551, mute);
   sprite(
     ["...w.....", "..ww..w..", "wwww.w.w.", "wwww.w.w.", "wwww.w.w.", "..ww..w..", "...w....."],
     543,
-    16,
+    iconY-7,
     { w: save.mute ? "#8897a4" : cream },
     2,
   );
-  if (save.mute) for (let i = 0; i < 8; i++) rect(543 + i * 2, 29 - i * 2, 3, 2, "#ff5656");
+  if (save.mute) for (let i = 0; i < 8; i++) rect(543 + i * 2, iconY+6 - i * 2, 3, 2, "#ff5656");
   if (state === "play") {
     if (touchUI) drawPads();
     const pauseX=mobileScreen?513:519;
     icon(pauseX, () => (state = "pause"));
-    rect(pauseX-5, 17, 4, 12, cream);
-    rect(pauseX+2, 17, 4, 12, cream);
+    rect(pauseX-5, iconY-6, 4, 12, cream);
+    rect(pauseX+2, iconY-6, 4, 12, cream);
   }
 }

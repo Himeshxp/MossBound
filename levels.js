@@ -1,6 +1,7 @@
 // Coordinates are in tiles. Solid shelves have a fourth parameter (depth).
 const maps=[
-{name:'Fern Falls',theme:0,end:164,flag:79,bridges:[44,127],spring:[41,14],chest:[94,16],mills:[13,77],
+// Keep the tunnel slot for seeded layouts and saved enemy IDs, but never spawn it.
+{name:'Fern Falls',retiredMob:6,theme:0,end:164,flag:79,bridges:[44,127],spring:[41,14],chest:[94,16],mills:[13,77],
  land:[[0,14,16],[18,13,9],[29,11,6],[37,14,7],[44,14,7,1],[51,14,3],[43,10,4,1],[49,7,5,1],[56,12,8],[57,6,4,1],[62,8,3,1],[66,10,5],[74,12,8],[85,9,16,4],[82,16,25],[89,6,4,1],[96,5,4,1],[101,12,6,1],[109,14,8],[120,12,6],[127,15,8,1],[136,11,7],[145,13,6],[153,14,15]],
  lifts:[[127,12,5,0]],spikes:[[23,13,2],[48,14,1],[92,9,2],[114,14,2],[148,13,1]],
  mobs:[[10,14,4],[32,11,2],[39,14,2,2],[59,12,3,2],[67,7,2,1],[88,9,2],[98,16,2,2],[111,14,2],[139,11,2,3],[157,14,3]],

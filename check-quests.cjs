@@ -6,12 +6,23 @@ const {questCatalog, normalizeQuests, applyQuestEvent, claimQuest} =
 const now = Date.parse("2026-12-31T23:59:59.999Z");
 const fresh = normalizeQuests(undefined,now);
 assert.equal(fresh.day,"2026-12-31");
-assert.equal(questCatalog.length,11);
+assert.equal(questCatalog.length,22);
 assert.equal(claimQuest(fresh,"unknown",now).coins,0);
 assert.equal(normalizeQuests({progress:{g_gems:-1}},now).progress.g_gems,0);
 for (const q of questCatalog) {
+  if (q.event==="login") {
+    const paid=claimQuest(fresh,q.id,now);
+    assert.equal(paid.coins,25);
+    assert.equal(claimQuest(JSON.parse(JSON.stringify(paid.quests)),q.id,now).coins,0);
+    assert.equal(claimQuest(paid.quests,q.id,now+1).coins,25);
+    continue;
+  }
   let data = fresh;
-  const event = {type:q.event,first:true,clean:true};
+  const event = {type:q.event};
+  if (q.flag) {
+    assert.equal(applyQuestEvent(fresh,event,now).progress[q.id],0);
+    event[q.flag]=true;
+  }
   for (let i=1;i<q.target;i++) data = applyQuestEvent(data,event,now);
   assert.equal(claimQuest(data,q.id,now).coins,0);
   data = applyQuestEvent(data,event,now);
@@ -43,4 +54,4 @@ assert.equal(normalizeQuests(data,now+1).progress.w_clear,2);
 assert.equal(normalizeQuests(data,sunday).week,"2026-12-28");
 assert.equal(normalizeQuests(data,sunday+1).progress.w_clear,0);
 assert.equal(normalizeQuests(data,sunday+1).progress.g_clean,1);
-console.log("Quest rules passed for all eleven quests and UTC rollover.");
+console.log("Quest rules passed for all 22 quests and UTC rollover.");

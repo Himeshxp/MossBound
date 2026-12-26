@@ -2,7 +2,7 @@
 const weapons = [
   {
     name: "BAT",
-    cost: 2160,
+    cost: 1944,
     damage: 6,
     range: 36,
     delay: 0.23,
@@ -18,7 +18,7 @@ const weapons = [
   },
   {
     name: "BOW",
-    cost: 5580,
+    cost: 5022,
     damage: 9,
     range: 225,
     delay: 0.4,
@@ -42,7 +42,7 @@ const weapons = [
   },
   {
     name: "PISTOL",
-    cost: 10800,
+    cost: 9720,
     damage: 13,
     range: 320,
     delay: 0.3,
@@ -60,7 +60,7 @@ const weapons = [
   },
   {
     name: "SNIPER",
-    cost: 16200,
+    cost: 14580,
     damage: 19,
     range: 560,
     delay: 0.62,
@@ -78,7 +78,7 @@ const weapons = [
     ],
   },
   {
-    name:"SWORD",cost: 3960,damage:10,range:48,delay:0.31,speed:0,color:"#a8daff",
+    name:"SWORD",cost: 3564,damage:10,range:48,delay:0.31,speed:0,color:"#a8daff",
     pixels:[
       ".....kk...............",
       ".....kgkkkkkkkkkkkkk..",
@@ -90,7 +90,7 @@ const weapons = [
     ]
   },
   {
-    name:"SHOTGUN",cost: 13500,damage:8,pellets:3,range:155,delay:0.66,speed:490,color:"#ffa27b",
+    name:"SHOTGUN",cost: 12150,damage:8,pellets:3,range:155,delay:0.66,speed:490,color:"#ffa27b",
     pixels:[
       ".........kk....k....k.",
       ".......kkbbkkkkkkkkkkk",
@@ -144,7 +144,7 @@ function equipWeapon(index) {
   persist();
   fx(buying ? "purchase" : "select");
 }
-const ratePrices = [288, 504, 756, 1080, 1440];
+const ratePrices = [260, 452, 680, 972, 1296];
 function tuningPrice(i,stat,rank) {
   const price=ratePrices[rank];
   if (!price) return;
@@ -248,13 +248,13 @@ function trace(x, y, dir, range) {
   function check(left, right, top, bottom, enemy) {
     if (y < top || y > bottom || (dir > 0 ? right < x : left > x)) return;
     const gap = Math.max(0, dir > 0 ? left - x : x - right);
-    if (gap >= distance) return;
+    if (gap > distance || (gap === distance && (wall || target))) return;
     distance = gap;
     target = enemy;
     wall = !enemy;
   }
   for (const b of blocks) if (!b.thin) check(b.x, b.x + b.w, b.y, b.y + b.h, null);
-  for (const e of mobs) if (!e.dead) check(e.x - e.half, e.x + e.half, e.y - e.height, e.y, e);
+  if (!inArena()) for (const e of mobs) if (!e.dead) check(e.x - e.half, e.x + e.half, e.y - e.height, e.y, e);
   if (boss?.active && boss.hp) check(boss.x - 32, boss.x + 32, boss.y - boss.height, boss.y, boss);
   return { distance, target, wall };
 }
@@ -264,7 +264,7 @@ function weaponHit(e, dir, stats) {
     e.x = clamp(e.x+dir*stats[2]*0.45, e.left+53,e.right-53);
     e.clock = Math.max(e.rest, e.clock - stats[2]*0.003);
   } else e.push = dir*stats[2]*13;
-  damageEnemy(e,stats[3]);
+  damageEnemy(e,stats[3],false,true);
 }
 function attack(automatic = false) {
   if (boss?.victory > 0) return;
@@ -287,13 +287,21 @@ function attack(automatic = false) {
   autoWait = shotDelay * 2.5;
   swing = 0.2;
   p.face = aim;
-  fx(["swing", "arrow", "pistol", "sniper", "swing", "sniper"][save.weapon]);
+  fx(w.name.toLowerCase());
   if (!w.speed) {
     if (hit.target) weaponHit(hit.target, aim, stats);
   } else {
     for (const slope of w.pellets ? [-0.12,0,0.12] : [0])
       projectiles.push({ x, y, dir: aim, left: stats[1], stats, w, slope });
-    burst(x + aim * 12, y, w.color, 3);
+    if (w!==weapons[1] && save.quality && !save.reduceMotion) {
+      const muzzle=x+aim*(4+w.pixels[0].length);
+      const height=y-heroHover(save.hero,1)-(w.pellets?2:1);
+      const count=(w.pellets?5:3)*save.quality;
+      for(let i=0;i<count;i++) particles.push({
+        x:muzzle, y:height, u:aim*(15+Math.random()*46), v:-15-Math.random()*30,
+        c:i%2?"#f5f2e6":"#aab8cc", life:0.18+Math.random()*0.14, smoke:true
+      });
+    }
   }
 }
 function advanceWeapon(d) {
@@ -336,10 +344,25 @@ function drawWeapons() {
   if (p.hp <= 0) return;
   const dir = swing ? aim : p.face;
   ctx.save();
-  ctx.translate(R(p.x) + dir * 5, R(p.y) - 11);
+  ctx.translate(R(p.x) + dir * 5, R(p.y) - 11 - heroHover(save.hero,1));
   ctx.scale(dir, 1);
   if (!w.speed) {
     ctx.rotate(swing ? 0.65 - swing * 9 : -0.95);
+    if (swing && save.quality && !save.reduceMotion) {
+      // Draw a tapered arc behind the leading edge in weapon-local coordinates.
+      const radius=(w.pixels[0].length-2)*1.5;
+      const sweep=Math.min(1.22,(0.2-swing)*10);
+      ctx.save();
+      for(let i=0;i<32;i++) {
+        const f=i/32, a=-sweep*f;
+        ctx.globalAlpha=(1-f)*Math.min(1,swing*24);
+        const x=radius*Math.cos(a), y=radius*Math.sin(a);
+        rect(x-2,y-2,4,4,w.color);
+        rect(x,y-1,2,2,cream);
+        if(i<19 && save.quality>1) rect(x*0.77,y*0.77,2,2,w.color);
+      }
+      ctx.restore();
+    }
     if (swing) ctx.scale(1.5, 1);
   } else if (swing > 0.1 && !save.reduceMotion) {
     const kick=(swing-0.1)*10*(w.pellets?4:w.speed>800?3:1.5);
@@ -347,16 +370,22 @@ function drawWeapons() {
     ctx.rotate(-kick*0.04);
   }
   sprite(w.pixels, -1, -Math.floor(w.pixels.length / 2), weaponInk);
-  if (swing > 0.14 && w.speed > 400) star(w.pixels[0].length + 1, 0, gold, 1);
+  if (swing>0.14 && w.speed && save.quality && !save.reduceMotion) {
+    const tip=w.pixels[0].length;
+    if(w===weapons[1]) {
+      for (const side of [-1,1]) rect(tip,side*3,5,1,"#affff0");
+    } else {
+      const y=w.pellets?-2:-1;
+      star(tip+2,y,gold,w.pellets?1.5:1);
+      rect(tip,y-1,w.pellets?10:6,2,cream);
+    }
+  }
   ctx.restore();
 }
-function weaponStatus() {
-  const w = weapons[save.weapon];
-  if (!w || outside) return;
-  hudPlate(401, 47, 95, 23);
-  label(w.name, 429, 55);
-  if (cooldown > 0) {
-    rect(453, 56, 35, 5, "#38516b");
-    rect(453, 56, 35 * (1 - cooldown / shotDelay), 5, gold);
-  } else label(save.autoFire ? "AUTO" : "READY", 471, 55, 1, "#6dffba");
+function weaponStatus(left,right,cell,height) {
+  const w=weapons[save.weapon];
+  cell(w.name,left,right,cooldown>0?cream:save.autoFire?"#79ffbc":gold);
+  const width=right-left-8;
+  rect(left+4,height+2,width,2,"#38516b");
+  rect(left+4,height+2,width*(cooldown>0?1-cooldown/shotDelay:1),2,save.autoFire?"#65efa7":gold);
 }

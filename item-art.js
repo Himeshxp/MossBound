@@ -48,7 +48,7 @@ function itemRing(x,y,r,c,width=2) {
   ctx.stroke();
 }
 function drawItemEffects() {
-  const x=R(p.x),y=R(p.y)-11, motion=itemMotion();
+  const x=R(p.x),y=R(p.y)-11-heroHover(save.hero,1), motion=itemMotion();
   ctx.save();
   if (effects.magnet && motion) for (const o of loot) {
     if (!o.pull || o.dead || Math.hypot(o.x-x,o.y-y)>magnetRange()) continue;
@@ -130,22 +130,22 @@ function itemRemaining(k) {
 function itemHud() {
   let i=0;
   if (stats.guardPoints) {
-    hudPlate(9,46,52,17);
-    itemSprite("shield",18,54);
-    label(stats.guardPoints+"/"+Math.ceil(stats.guardTime)+"S",42,51,1,"#89eeff");
+    hudPlate(6,29,57,15);
+    itemSprite("shield",15,36);
+    label(stats.guardPoints+"/"+Math.ceil(stats.guardTime)+"S",43,33,1,"#89eeff");
     i++;
   }
   for (const k in effects) if (effects[k]) {
-    const x=9+(i%3)*54,y=46+Math.floor(i/3)*19;
-    hudPlate(x,y,52,17);
-    itemSprite(k,x+9,y+8);
-    label(itemRemaining(k),x+33,y+5,1,itemColor(k));
-    if (k==="wings" && !p.flapped) rect(x+2,y+14,12,2,cream);
+    const x=6+(i%3)*47+(stats.guardPoints && i<3?12:0),y=29+Math.floor(i/3)*17;
+    hudPlate(x,y,45,15);
+    itemSprite(k,x+8,y+7);
+    label(itemRemaining(k),x+30,y+4,1,itemColor(k));
+    if (k==="wings") for (let j=0;j<limits.flaps-p.flapsUsed;j++) rect(x+2+j*7,y+13,5,2,cream);
     i++;
   }
   if (flashes.extra) {
     const f=flashes.extra;
-    rect(35,15,59*(itemMotion()?f.left/f.total:1),2,gold);
+    rect(22,7,36*(itemMotion()?f.left/f.total:1),2,gold);
   }
 }
 let inspected;
@@ -158,7 +158,7 @@ function itemSummary(k) {
     speed:n+" PERCENT FASTER", jump:n+" PERCENT HIGHER",
     double:"2X VALUE FOR "+n+" COINS", bomb:n+" PX RADIUS",
     extra:n+" HP EACH / "+limits.maxExtra+" HP LIMIT",
-    wings:n+" PERCENT SLOWER FALL / 1 FLAP PER LANDING / "+limits.lift+" PX/S LIFT",
+    wings:n+" PERCENT SLOWER FALL / "+limits.flaps+" FLAPS PER LANDING / "+limits.lift+" PX/S LIFT",
     feather:n+" PERCENT SLOWER FALL",freeze:"BOSSES MOVE "+limits.bossSlow+" PERCENT SLOWER",
     cloak:"ENEMIES STOP TRACKING YOU"
   })[k];

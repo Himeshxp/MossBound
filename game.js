@@ -163,6 +163,12 @@ function start(i, resume = false, carry = false, rank = 0) {
     stats.depth ??= Math.min(i + 1, 12);
     if (!activity) save.mode = stats.endless ? ENDLESS : mode;
     stats.slot ??= i;
+    // Store the draw with the run. Older saves keep their original entrances.
+    if (!old && !activity && !stats.endless && !stats.debug) {
+      const random=runRandom(stats.seed,74000);
+      const count=5+Math.floor(random()*3);
+      stats.vaultStages=shuffled(maps.map((_,slot)=>slot),random).slice(0,count);
+    }
     if (!old && !stats.endless && mode >= 2) {
       stats.order = routeOrder(stats.seed, i, false);
     }
@@ -197,8 +203,14 @@ function start(i, resume = false, carry = false, rank = 0) {
     : runStage(i, stats, mode,activity?.route==="den");
   m.warden = warden;
   m.condition = endlessCondition(stats);
-  // The late stages share a flat 25-tile landing, long enough for a full arena.
-  if (warden) m.end = 182;
+  // Extend only this encounter. Keep the approach and checkpoint tiles intact.
+  if (warden) {
+    m.end = arenaStart(i)+arenaWidth+2;
+    m.land=m.land.map(tile=>{
+      const [x,y,w]=tile;
+      return y===13 && x+w===186 ? [x,y,m.end+4-x] : tile;
+    });
+  }
   else if (i === 2 || i === 12) m.end = 166;
   theme = m.theme ?? i;
   outside = null;
@@ -211,6 +223,7 @@ function start(i, resume = false, carry = false, rank = 0) {
   checkpoint = !!old?.checkpoint;
   if (checkpoint && i !== 1) m.flag = old.flag;
   chest = !!old?.chest;
+  m.vaultHP=old?.vaultHP;
   boss = m.warden ? makeBoss() : null;
   score = old?.score || 0;
   stats.stagePaid = old?.score != null ? (old.stats.stagePaid ?? score) : 0;
@@ -244,7 +257,7 @@ function respawn(hp, shield, recovery=false) {
   buffer = 0;
   raid = null;
   if (boss?.hp) boss = {...makeBoss(),hp:boss.hp};
-  const x = checkpoint ? m.flag : 3;
+  const x = checkpoint && !outside ? m.flag : 3;
   p = {
     x: x * T,
     y: floorAt(x) * T,
@@ -256,8 +269,9 @@ function respawn(hp, shield, recovery=false) {
     stride: 0,
     touchJump: false,
     safe: 0.85,
+    contactUntil: new WeakMap(),
     shield: Math.min(shield, build.shield),
-    flapped: false,
+    flapsUsed: 0,
     air: canAirJump(),
     stun: 0,
     spring: 0,
@@ -283,11 +297,24 @@ function burst(x, y, c, n = 10) {
       life: 0.2 + Math.random() * 0.4,
     });
 }
-function hurt(fall = false, spike = false, bonus = 0) {
-  if (state !== "play" || (!fall && p.safe > 0)) return;
+// A direct hit briefly releases only that mob. Other bodies still block movement.
+// Only trim inward movement: never shove the player into terrain or block retreat.
+function blockContact(oldX, enemy, reach, height) {
+  if (enemy===p.escapeMob && stats.seconds<p.escapeUntil) return;
+  if (p.y <= enemy.y-height || p.y >= enemy.y+19) return;
+  const side=Math.sign(enemy.x-oldX);
+  if (!side || (p.x-oldX)*side<=0 || (enemy.x-p.x)*side>=reach) return;
+  // Keep jump momentum so the player can clear the enemy as soon as
+  // their feet pass its top, even when starting right beside it.
+  p.x=oldX+side*Math.max(0,Math.abs(enemy.x-oldX)-reach);
+  if (p.ground) p.u=0;
+}
+function hurt(fall = false, spike = false, bonus = 0, guardian = false, source = null, mobContact = false) {
+  if (state !== "play") return;
+  if (!fall && (p.safe>1e-8 || (source && p.contactUntil.get(source)>stats.seconds+1e-8))) return;
   stats.stageDamaged = true;
   fx("hit");
-  const damage = mitigate(damageByMode[mode] + bonus, fall);
+  const damage = mitigate(guardian ? [7,11,17,21][mode] : damageByMode[mode] + bonus, fall);
   const absorbed = fall ? 0 : Math.min(p.shield, damage);
   p.shield -= absorbed;
   p.hp = Math.max(0, p.hp - (damage - absorbed));
@@ -297,10 +324,16 @@ function hurt(fall = false, spike = false, bonus = 0) {
     respawn(p.hp, p.shield,true);
     notifyPlayer(checkpoint ? "BACK AT CHECKPOINT" : "BACK AT STAGE START");
   } else {
-    p.stun = 0.13;
+    if (mobContact) {
+      p.escapeMob=source;
+      p.escapeUntil=stats.seconds+0.5;
+    }
+    p.stun = mobContact ? 0.08 : 0.13;
     p.grace = 0;
-    p.safe = [1.55, 1.05, 0.7, 0.4][mode];
-    p.u = -p.face * 150;
+    p.safe = guardian ? 0.4 : mobContact ? 0.25 : 0.15;
+    if (source && !guardian) p.contactUntil.set(source,stats.seconds+0.6);
+    const away = source && !spike ? Math.sign(p.x-source.x) : 0;
+    p.u = (away || -p.face) * (mobContact ? 105 : 150);
     p.v = -222;
     p.ground = null;
   }
@@ -322,9 +355,10 @@ function step(d) {
   noticeTime -= d;
   p.stun -= d;
   p.spring -= d;
-  p.safe -= d;
+  p.safe = Math.max(0,p.safe-d);
   tickItems(d);
-  if (!activity && save.reserved) useReserved();
+  enterCourt();
+  if (!activity && !inArena() && save.reserved) useReserved();
   if (!outside && !effects.freeze && !effects.cloak) airAttack(d);
   if (state !== "play") return;
   buffer -= d;
@@ -358,7 +392,7 @@ function step(d) {
   if (
     buffer > 0 &&
     p.grace <= 0 &&
-    (p.air || (effects.wings && !p.flapped)) &&
+    (p.air || (effects.wings && p.flapsUsed<limits.flaps)) &&
     p.stun <= 0 &&
     !(
       p.v > 0 && blocks.some((b) => p.x > b.x - 6 && p.x < b.x + b.w + 6 && b.y >= p.y && b.y - p.y < 12)
@@ -368,7 +402,7 @@ function step(d) {
       p.air = false;
       p.v = save.hero === 8 ? -358 : -322;
     } else {
-      p.flapped = true;
+      p.flapsUsed++;
       p.v = -limits.lift;
       flashItem("flap",0.32);
     }
@@ -385,10 +419,16 @@ function step(d) {
     burst(p.x, p.y, "#fff6ce", 5);
   }
   if (!held && p.spring <= 0 && p.v < -180) p.v += d * 1250;
-  const slow = p.v<0 ? 0 : effects.wings ? limits.wings : effects.feather ? limits.feather : 0;
+  const slow = p.v<0 ? 0 : effects.wings ? limits.wings : effects.feather ? limits.feather : save.hero===10 ? 12 : 0;
   const gravity = 1-slow/100;
   p.v = Math.min(540*gravity, p.v + 1120 * gravity * d);
+  const oldX=p.x;
   p.x = clamp(p.x + p.u * d, 7, outside ? W - 7 : (m.end + 3) * T);
+  if (boss?.active && !boss.dodge) {
+    blockContact(oldX,boss,36,boss.open?40:boss.height);
+  } else if (!inArena()) {
+    for (const e of mobs) if (!e.dead) blockContact(oldX,e,e.half+5,e.height);
+  }
   const overlap = (b) => p.x + 6 > b.x && p.x - 6 < b.x + b.w;
   for (let b of blocks)
     if (!b.thin && overlap(b) && Math.min(last, p.y) > b.y + 0.01 && p.y - 21 < b.y + b.h) {
@@ -419,7 +459,7 @@ function step(d) {
         p.ground = b;
         p.v = 0;
         p.grace = (save.hero === 3 ? 0.19 : 0.115) + [0.06, 0.025, 0, 0][mode];
-        p.flapped = false;
+        p.flapsUsed = 0;
         p.air = canAirJump();
         p.spring = 0;
       } else if (!b.thin && last - 21 >= b.y + b.h && p.y - 21 < b.y + b.h) {
@@ -433,16 +473,17 @@ function step(d) {
     if (Math.abs(p.x - (spike[0] + spike[2] / 2) * T) > spike[2]*T/2+13) continue;
     if (touchesHazard(hazardPose(m, spike, time), p)) {
       const before=p;
-      hurt(false, true);
+      hurt(false, true, 0, false, spike);
       if (before!==p) return;
       break;
     }
   }
   if (state !== "play") return;
+  enterCourt();
   advanceWeapon(d);
   combat(d * [0.76, 0.9, 1, 1][mode], last, held);
   if (state !== "play") return;
-  collectLoot(d);
+  if (!inArena()) collectLoot(d);
   if (outside) return;
   if (!activity && mode < 2) {
     const court = level === 2 ? 157 : 162;
@@ -458,7 +499,7 @@ function step(d) {
     }
   }
   if (p.x >= m.end * T && p.ground && !boss?.hp) completeStage();
-  if (boss?.active) cam += ((m.end + 4)*T-W-cam)*(1-Math.exp(-6*d));
+  if (boss?.active) cam += (arenaCamera(boss)-cam)*(1-Math.exp(-6*d));
   else cam += (clamp(p.x - 243 + p.u * 0.19, 0, (m.end + 4) * T - W) - cam) * (1 - Math.exp(-7 * d));
 }
 function activateButton(button) {
@@ -471,8 +512,7 @@ function activateButton(button) {
 function action(k) {
   if (launchAt >= 0 || state === "dying" || waitingForResults()) return;
   if (k === "M") mute();
-  else if (k === "R" && ["play", "pause"].includes(state)) restartCurrent();
-  else if (k === "I" && ["menu", "modes"].includes(state)) state = "info";
+  else if (k === "I" && state === "menu") choose(0);
   else if (k === "F") fullscreen();
   else if (k === "ESC" || k === "P") {
     if (journalBack()) return;
@@ -483,7 +523,6 @@ function action(k) {
     } else if (state === "pause") state = "play";
     else if (state === "itemDetail") state = "shop";
     else if (state === "reset") state = "profile";
-    else if (state === "info") state = "modes";
     else if (["keyboard","layout","debug"].includes(state)) {
       captureKey = dragging = null;
       state = "settings";
@@ -537,6 +576,7 @@ function buildStage() {
     elite: !fly && id > 0 && (level > 0 || id === 5 || id === 7 || id === 9) && y < 15,
     fly,
     id,
+    dead: id === m.retiredMob,
   }));
   for (const e of mobs) e.hp = e.maxHP = e.elite ? 50 : e.fly === 3 ? 40 : 20;
   mobs.forEach(placeMob);
@@ -555,9 +595,9 @@ function buildStage() {
     if (i !== Math.floor(m.buffs.length / 2) && !(mode === 0 && i === 0)) loot.at(-1).dead = true;
   });
   if (outside) return;
-  // Low trails reward grounded routes, with space around spikes.
+  // Keep pickup indices stable for saves from before the arena extension.
   for (const [a, y, w] of m.land)
-    for (let x = a + 1; x < a + w - 1; x += 2) {
+    for (let x = a + 1; x < Math.min(a+w,m.warden?186:Infinity) - 1; x += 2) {
       if (
         x >= 5 &&
         !m.originalSpikes.some(([sx, sy, n]) => sy === y && x >= sx && x < sx + n) &&
@@ -600,6 +640,9 @@ function buildStage() {
   }
   thinPickups(loot,m.stageSeed ?? level);
   addBonusPickups(m.stageSeed ?? level);
+  // Preserve save indices even when the arena replaces a normal loot site.
+  if (m.warden) for (const o of loot) if (o.x>=arenaStart(level)*T-9) o.dead=true;
+  placeBombs();
 }
 
 let pad = {};
@@ -725,7 +768,7 @@ function update(_, ms) {
     particles = particles.filter((o) => {
       o.x += o.u * d;
       o.y += o.v * d;
-      o.v += 300 * d;
+      if (!o.smoke) o.v += 300 * d;
       return (o.life -= d) > 0;
     });
   if (hitLabels.length) hitLabels=hitLabels.filter(hit=>time-hit.start<hit.duration);
@@ -746,8 +789,8 @@ function update(_, ms) {
   const cursor=this.input.activePointer;
   draw(cursor);
   if (save.showFPS && state === "play" && fpsValue !== undefined) {
-    hudPlate(507, 47, 60, 19);
-    label(fpsValue + " FPS", 537, 53, 1, "#87ffcd");
+    hudPlate(518, 29, 51, 15);
+    label(fpsValue + " FPS", 544, 33, 1, "#87ffcd");
   }
   this.input.setDefaultCursor(
     buttons.some((b) => b.hit(cursor)) ? "pointer" : "default",

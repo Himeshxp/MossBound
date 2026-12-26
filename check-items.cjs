@@ -15,7 +15,7 @@ const assert=require("node:assert/strict");
     if(!shopOnly) {
       await page.evaluate(()=>{save.autoFull=false;start(0);state="pause"});
       await screen("pause");
-      assert.equal(await page.evaluate(()=>buttons.filter(b=>b.option).length),4);
+      assert.equal(await page.evaluate(()=>buttons.filter(b=>b.option).length),5);
     }
     if (shopOnly) await page.touchscreen.tap(48,76);
     else await page.evaluate(()=>state="shop");
@@ -62,7 +62,7 @@ const assert=require("node:assert/strict");
     await page.mouse.dblclick(151,214);
     await page.waitForTimeout(100);
     assert.equal(await page.evaluate(()=>save.upgrades[0]),1);
-    assert.equal(await page.evaluate(()=>save.wallet),wallet-810);
+    assert.equal(await page.evaluate(()=>save.wallet),wallet-729);
     for(let i=0;i<5;i++) {
       assert.equal(await page.evaluate(()=>gearPage),i);
       await page.touchscreen.tap(510,177);
@@ -71,10 +71,10 @@ const assert=require("node:assert/strict");
     await page.touchscreen.tap(151,144);
     await screen("itemDetail");
     await page.mouse.dblclick(287,270);
-    assert.deepEqual(await page.evaluate(()=>[save.wallet,save.reserved]),[wallet-1098,"shield"]);
+    assert.deepEqual(await page.evaluate(()=>[save.wallet,save.reserved]),[wallet-988,"shield"]);
     await page.reload();
     await screen("menu");
-    assert.deepEqual(await page.evaluate(()=>[save.upgrades[0],save.reserved,save.wallet]),[1,"shield",wallet-1098]);
+    assert.deepEqual(await page.evaluate(()=>[save.upgrades[0],save.reserved,save.wallet]),[1,"shield",wallet-988]);
     if(shopOnly) {
       // A second purchase stows the first. Switching and removing are free.
       await page.touchscreen.tap(44,80);
@@ -87,7 +87,7 @@ const assert=require("node:assert/strict");
       await page.touchscreen.tap(151,144);
       await screen("itemDetail");
       await page.mouse.dblclick(286,270);
-      assert.deepEqual(await page.evaluate(()=>[save.reserved,save.storedItems,save.wallet]),["medkit",["shield"],wallet-1188]);
+      assert.deepEqual(await page.evaluate(()=>[save.reserved,save.storedItems,save.wallet]),["medkit",["shield"],wallet-1069]);
       await page.waitForTimeout(360);
       await page.touchscreen.tap(286,270);
       assert(await page.evaluate(()=>!save.reserved && save.storedItems.includes("medkit")));
@@ -102,7 +102,7 @@ const assert=require("node:assert/strict");
       await page.touchscreen.tap(286,270);
       await page.reload();
       await screen("menu");
-      assert.deepEqual(await page.evaluate(()=>[save.reserved,save.storedItems,save.wallet]),["shield",["medkit"],wallet-1188]);
+      assert.deepEqual(await page.evaluate(()=>[save.reserved,save.storedItems,save.wallet]),["shield",["medkit"],wallet-1069]);
       await page.evaluate(()=>{
         const saved=JSON.parse(localStorage.mossbound);
         delete saved.storedItems;
@@ -137,7 +137,7 @@ const assert=require("node:assert/strict");
     await screen("play");
     assert.deepEqual(await page.evaluate(()=>[save.reserved,!!effects.shield]),["shield",false]);
     await page.evaluate(()=>{save.mode=0;start(0);save.showFPS=true});
-    await page.waitForFunction(()=>effects.shield===30 && fpsValue>0);
+    await page.waitForFunction(()=>effects.shield===15 && fpsValue>0);
     assert.equal(await page.evaluate(()=>save.reserved),undefined);
     await page.evaluate(()=>{
       state="play";

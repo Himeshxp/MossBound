@@ -193,7 +193,7 @@ function moveMob(e, d) {
     e.wait = close ? (e.wait ?? delay) - d : delay;
     e.warn = e.wait < 0.55;
     if (e.wait <= 0) {
-      shoot(e.x, e.y - 12, e.face * (117 + mode * 10));
+      shoot(e.x, e.y - 12, e.face * (117 + mode * 10), undefined, e);
       e.wait = 2.5 - mode * 0.2;
     }
   } else {
@@ -220,10 +220,14 @@ function moveMob(e, d) {
 function armored(e) {
   return e.elite && e.hp > 20;
 }
-function damageEnemy(e, damage, fromAbove = false) {
+function damageEnemy(e, damage, fromAbove = false, armed = false) {
   if (e.hp <= 0) return;
   const crown = e === boss;
   if (crown && !fromAbove && (!e.open || e.safe > 0)) return;
+  if (fromAbove && save.hero===11) {
+    damage+=3;
+    burst(p.x,p.y,"#ff762a",8);
+  }
   const hadArmor = armored(e);
   e.flashUntil=time+0.085;
   const dealt=Math.min(damage,e.hp);
@@ -232,7 +236,7 @@ function damageEnemy(e, damage, fromAbove = false) {
     prior.amount+=dealt;
     prior.text="-"+prior.amount;
   } else if (save.quality && !save.reduceMotion) {
-    floatLabel(e.x,e.y-(crown?96:e.height+12),"-"+dealt,crown?"#ffd45a":"#fff8df");
+    floatLabel(e.x,e.y-(crown?e.height+4:e.height+12),"-"+dealt,crown?"#ffd45a":"#fff8df");
     Object.assign(hitLabels.at(-1),{enemy:e,amount:dealt});
   }
   if (!save.reduceMotion && (damage>=18 || e.hp<=damage)) impactPause=crown?0.045:0.025;
@@ -240,7 +244,7 @@ function damageEnemy(e, damage, fromAbove = false) {
   burst(e.x, e.y - (crown ? 32 : 16), crown ? gold : "#ffe8ad", e.hp ? 7 : 16);
   if (!e.hp) {
     recordKill();
-    trackQuest({type:crown ? "boss" : "kill"});
+    trackQuest({type:crown ? "boss" : "kill",stomp:fromAbove,elite:!!e.elite,armed});
     if (crown) {
       shots = [];
       e.victory = 1.85;
@@ -272,15 +276,20 @@ function damageEnemy(e, damage, fromAbove = false) {
 function fightMobs(d, last, held) {
   for (const e of mobs) {
     if (e.dead) continue;
-    const oldTop = e.y-e.height;
+    const oldTop = e.y-e.height, oldX=e.x;
     if (!effects.freeze) moveMob(e, d);
+    // A charging enemy must not cross a cornered player during recovery.
+    if (last>oldTop && p.y>e.y-e.height && p.y<e.y+19) {
+      const side=Math.sign(oldX-p.x), reach=Math.min(e.half+5, Math.abs(oldX-p.x));
+      if ((e.x-p.x)*side<reach) e.x=p.x+side*reach;
+    }
     const top = e.y - e.height;
     if (e.stun || Math.abs(e.x - p.x) > e.half + 5 || p.y < top || p.y >= e.y + 19) continue;
     if (p.v >= 0 && last <= oldTop + 6) {
       p.y = top;
       stomp(held);
       damageEnemy(e, 10, true);
-    } else hurt(false, false, e.elite ? 8 : 0);
+    } else hurt(false, false, e.elite ? 8 : 0, false, e, true);
     if (state !== "play") return;
   }
 }

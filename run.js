@@ -98,15 +98,19 @@ function saveRun() {
           score,
           shards,
           chest,
+          vaultHP: outside ? mobs[0].hp : m.vaultHP,
           items: area.loot.flatMap((o, i) => (o.dead ? [i] : [])),
           wounds: area.mobs.flatMap((e, i) => (!e.dead && e.hp < e.maxHP ? [[i, e.hp]] : [])),
           bossHP: area.boss?.hp,
           bossMaxHP: area.boss?.maxHP,
-          kills: area.mobs.flatMap((e, i) => (e.dead ? [i] : [])),
+          kills: area.mobs.flatMap((e, i) => (e.dead && i!==area.m.retiredMob ? [i] : [])),
           defeated: area.boss?.hp === 0,
         }
       : null;
   persist();
+}
+function playClearSound() {
+  if (!milestonesQueue.some(reward=>reward.title==="QUEST COMPLETE")) fx("achievement");
 }
 function completeStage() {
   if (activity) return activityClear();
@@ -124,7 +128,7 @@ function completeStage() {
   }
   state = "between";
   elapsed = 0;
-  fx("achievement");
+  playClearSound();
   p.shield = Math.min(build.shield, p.shield + [16, 10, 8, 0][mode]);
   if (mode === 0) p.hp = Math.min(build.hp, p.hp + 15);
   save.run =
@@ -204,6 +208,14 @@ function recoveryScreen() {
   captionBox(288,267,204,21);
   label(run.hp+" HP     "+run.shield+" SHIELD",288,274,1,"#9fe5f5");
 }
+// Voluntary defeat skips the revive offer. Activities keep the campaign save.
+function endPausedRun() {
+  if (state!=="pause") return;
+  p.hp=0;
+  fx("down");
+  if (activity) endActivity(false);
+  else finish(false);
+}
 function beginDefeat() {
   if (activity) {
     state="dying"; elapsed=0; persist(); fx("down"); return;
@@ -279,7 +291,7 @@ function finish(win) {
   save.scores.length = Math.min(save.scores.length, 100);
   persist();
   elapsed = reveal = tally = 0;
-  if (win) fx("achievement");
+  if (win) playClearSound();
 }
 function progress(d) {
   if (launchAt >= 0 && t - launchAt >= 0.25) {
@@ -397,21 +409,21 @@ let heroPage = 0;
 // About 2,000 coins per full Easy campaign.
 const heroes = {
   0: ["PIP", "WIDER COIN REACH", 0],
-  3: ["FINN", "LATE LEDGE JUMP", 2880],
-  4: ["BEA", "QUICK BRAKING", 3960],
-  5: ["RIVET", "5 MORE SHIELD", 6840],
-  6: ["ORBIT", "MAGNET BOOST", 4860],
-  7: ["POGO", "HIGHER STOMP", 5760],
-  8: ["MOMO", "HIGHER AIR JUMP", 9450],
-  9: ["KNIGHT","HEAVY PLATE",11700],
-  10: ["SHADE","FLOATING REAPER",12600],
-  11: ["EMBER","FIRE SPIRIT",7920],
+  3: ["FINN", "LATE LEDGE JUMP", 2592],
+  4: ["BEA", "QUICK BRAKING", 3564],
+  5: ["RIVET", "5 MORE SHIELD", 6156],
+  6: ["ORBIT", "MAGNET BOOST", 4374],
+  7: ["POGO", "HIGHER STOMP", 5184],
+  8: ["MOMO", "HIGHER AIR JUMP", 8505],
+  9: ["KNIGHT","-2 HIT DAMAGE",10530],
+  10: ["SHADE","12% SLOWER FALL",11340],
+  11: ["EMBER","+3 STOMP DAMAGE",7128],
 };
 // Hero IDs remain stable across saved runs, outfits and training.
 const roster = Object.keys(heroes).map(Number);
 const shopHeroes = [...roster].sort((a,b)=>heroes[a][2]-heroes[b][2]);
 const gearSteps = [1, 2, 4];
-const trainingPrices = [360, 720, 1440];
+const trainingPrices = [324, 648, 1296];
 // Keep dye IDs stable for old purchases and saved outfits.
 const skins = ["ORIGINAL","GLACIER","HONEY","MIDNIGHT"];
 const skinLevels = [5,10,20];
@@ -479,10 +491,14 @@ function skinCard(x,id,dye) {
     button(action==="CLAIM"?claimButton:action,x,214,108,()=>useSkin(id,dye,action,x),action==="EQUIP");
   }
 }
-function wallet(balance=save.wallet) {
-  panel(12, 10, 118, 24, ink);
-  pickup(25, 22, 0);
-  label(balance + " COINS", 80, 19, 1, gold);
+function wallet(balance=save.wallet, x=12, y=10) {
+  const text=balance+(balance===1 ? " COIN" : " COINS");
+  const width=32+text.length*6;
+  panel(x,y,width,24,"#492e26",5);
+  panel(x+1,y+1,width-2,22,"#ffcb58",4);
+  panel(x+2,y+2,width-4,20,ink,3);
+  pickup(x+13,y+12,0);
+  label(text,x+23+text.length*3,y+9,1,gold);
 }
 function choose(i) {
   selectedPrestige=0;
@@ -576,60 +592,74 @@ function backdrop(title,theme="grove") {
   label(title,288,46,2,menuThemes[theme][6]);
   label(title,288,44,2,menuThemes[theme][7]);
 }
+// These lines explain the mechanics. Level counts and boss locations come from the run schedule.
+const arcadeRules = [
+  [
+    "NO FALLING FIREBALLS",
+    "SPIKES KNOCK YOU BACK",
+    "CHECKPOINTS AND SAVES",
+    "RECOVER HEALTH AND SHIELD EACH LEVEL",
+    "REVIVE WITH COINS"
+  ],
+  [
+    "DODGE FALLING FIREBALLS",
+    "SPIKES RETURN YOU TO YOUR LAST FLAG",
+    "CHECKPOINTS AND SAVES",
+    "ONLY SHIELDS REFILL AFTER LEVELS",
+    "REVIVE WITH COINS"
+  ],
+  [
+    "MORE FALLING FIREBALLS",
+    "SPIKES RETURN YOU TO THE LEVEL START",
+    "NO CHECKPOINTS OR SAVES",
+    "LESS SHIELD RESTORED AFTER LEVELS",
+    "REVIVE WITH COINS"
+  ],
+  [
+    "MORE FIREBALLS AND LESS WARNING",
+    "SPIKES RETURN YOU TO THE LEVEL START",
+    "NO CHECKPOINTS OR SAVES",
+    "NO SHIELD REFILL AFTER LEVELS",
+    "NO REVIVES / DEATH ENDS THE RUN"
+  ],
+  [
+    "REPEAT 1 EASY AND 2 MEDIUM LEVELS",
+    "FALLING FIREBALLS ON MEDIUM LEVELS",
+    "CHECKPOINTS AND SAVES",
+    "PICK A BONUS AFTER EACH BOSS",
+    "REVIVE WITH COINS"
+  ]
+];
 function difficulty() {
-  backdrop(state === "info" ? "RUN RULES" : "CHOOSE DIFFICULTY");
-  if (state === "info") {
-    const lines = [
-      "SHIELD ABSORBS DAMAGE FIRST. VOID DAMAGE BYPASSES IT.",
-      "EASY   12 DAMAGE   FLAGS AND SPIKE KNOCKBACK",
-      "MEDIUM   20 DAMAGE   SPIKES RESET TO FLAG",
-      "HARD   32 DAMAGE   NO FLAGS OR SAVES",
-      "HARDCORE   40 DAMAGE   NO FLAGS   NO SAVES   NO REVIVES",
-      "REVIVES START AT 100 COINS AND COST MORE EACH TIME.",
-      "STOMP THE GLOWING CORE AFTER A BOSS LANDS",
-      "SHOP / GEAR FOR ITEMS. VOID BYPASSES ITEM SHIELD.",
-      "STAGE REPAIR   EASY 16 SH AND 15 HP   MED 10 SH   HARD 8 SH",
-      "DODGE RED AIR STRIKES ON MEDIUM AND ABOVE.",
-    ];
-    captionBox(288,67,410,183,89);
-    lines.forEach((s, i) => label(s, 288, 77 + i * 17, 1, i < 5 ? cream : "#a3e1ed"));
-    button("BACK", 288, 269, 154, () => (state = "modes"), true);
-    return;
-  }
-  captionBox(288,63,418,191,17);
-  const fights = bossStages[save.mode].filter(i => i >= originStage).length;
-  if (save.mode === ENDLESS) label("START AT FERN FALLS    BOSS EVERY 3 STAGES", 288, 69, 1, gold);
-  else label(save.player + "   START AT " + maps[originStage].name.toUpperCase(), 214, 71);
-  if (save.mode !== ENDLESS) label(fights + (fights === 1 ? " BOSS" : " BOSSES"), 424, 71, 1, gold);
-  modes.forEach((name, i) => {
-    const y = 98 + i * 34;
-    if(i) rect(270,y-17,211,1,"#593651");
-    pulseButton(save.mode === i ? t - selectedAt : -1, 178, y, 154, () =>
-      button(name, 178, y, 154, () => selectMode(i), save.mode === i),
-    );
-    label(
-      [
-        "12 DMG   FLAGS   NO RAIDS",
-        "20 DMG   FLAGS   RAIDS",
-        "32 DMG   NO FLAGS",
-        "40 DMG   NO FLAGS   NO REVIVES",
-        "EASY AND MEDIUM   BOSS EVERY 3",
-      ][i],
-      378,
-      y - 9,
-      1,
-      cream,
-    );
-    label(coinRates[i]/100 + "X COINS   " + (i===ENDLESS?"":scoreRates[i]+"X SCORE   ") + "BEST " + (save.records[i] || 0), 378, y + 4, 1, gold);
+  backdrop("CHOOSE DIFFICULTY");
+  const i=save.mode, endless=i===ENDLESS;
+  const bosses=bossStages[i].filter(slot=>slot>=originStage).map(slot=>slot+1);
+  const goal=endless ? "SURVIVE AS LONG AS YOU CAN" :
+    (maps.length-originStage)+" LEVELS / "+bosses.length+(bosses.length===1?" BOSS":" BOSSES");
+  const schedule=endless ? "FIGHT A BOSS EVERY 3 LEVELS" :
+    (bosses.length===1?"BOSS ON LEVEL ":"BOSSES ON LEVELS ")+bosses.join("  ");
+  const x=378;
+  captionBox(x,68,260,184,46);
+  label(goal,x,79,endless?"compact":2,gold);
+  label(schedule,x,99,1,cream);
+  const [danger,spikes,saveRule,recovery,revive]=arcadeRules[i];
+  label("WATCH OUT",x,123,"compact","#ffad91");
+  label(danger,x,140);
+  label(spikes,x,154);
+  rect(x-116,170,232,1,"#704864");
+  label("RECOVERY",x,179,"compact","#85ffcf");
+  label(saveRule,x,196);
+  label(recovery,x,211);
+  label(revive,x,226,1,i===3?"#ffad91":cream);
+  modes.forEach((name,index)=>{
+    const y=90+index*36;
+    pulseButton(i===index?t-selectedAt:-1,154,y,166,()=>
+      button(name,154,y,166,()=>selectMode(index),i===index));
   });
-  const routeNote=["FIXED TRAILS   MIXED LOOT", "MIXED TRAILS AND MOBS", "SHUFFLED MAPS AND HAZARDS",
-    "FULL REMIX   40 DAMAGE", "NEW ROUTES EVERY LOOP"][save.mode];
-  captionNote(selectedPrestige?prestigeText(selectedPrestige):routeNote,288,312,"#b6edff");
+  if (selectedPrestige) captionNote(prestigeText(selectedPrestige),288,312,"#b6edff");
   const age = launchAt < 0 ? -1 : t - launchAt;
-  pulseButton(age, 320, 273, 142, () => button("PLAY", 320, 273, 142, launchRun, true, true));
-  button("BACK", 158, 273, 132, () => (state = "menu"));
-  button("i", 463, 273, 42, () => (state = "info"));
-  label("RULES", 419, 269);
+  pulseButton(age,x,273,204,()=>button("PLAY",x,273,204,launchRun,true,true));
+  button("BACK",154,273,166,()=>state="menu");
   if (originStage===0 && maxPrestige(save.mode)) {
     button("RANK",465,49,93,()=>state="prestige",!!selectedPrestige);
 
@@ -853,7 +883,7 @@ function nameScreen() {
 
 function profile() {
   backdrop("PROFILE");
-  wallet();
+  wallet(save.wallet,72,39);
   captionBox(153,76,162,161);
   hero(153, 160, 3, 1, false, false);
   label(save.player, 153, 172, 2, gold);
