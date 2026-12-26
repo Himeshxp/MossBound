@@ -116,12 +116,12 @@ const weaponInk = {
   d: "#914332",
 };
 let shotDelay = 0, projectiles = [],
-  cooldown = 0,
+  cooldown = 0, autoCooldown = 0,
   swing = 0,
   aim = 1;
 function resetWeapon() {
   projectiles = [];
-  cooldown = swing = 0;
+  cooldown = autoCooldown = swing = 0;
 }
 function equipWeapon(index) {
   const w = weapons[index],
@@ -268,7 +268,7 @@ function weaponHit(e, dir, stats) {
   damageEnemy(e,stats[3],false,true);
 }
 function attack(automatic = false) {
-  if (boss?.victory > 0 || (automatic && effects.cloak)) return;
+  if (boss?.victory > 0 || (automatic && (effects.cloak || autoCooldown > 0))) return;
   const w = weapons[save.weapon];
   if (!w || outside || state !== "play" || cooldown > 0 || p.stun > 0) return;
   const x = p.x,
@@ -285,6 +285,7 @@ function attack(automatic = false) {
   }
   if (automatic && (!visible(hit) || (hit.target === boss && !boss.open))) return;
   cooldown = shotDelay = fireDelay(save.weapon);
+  autoCooldown = 2 * shotDelay;
   swing = 0.2;
   p.face = aim;
   fx(w.name.toLowerCase());
@@ -306,8 +307,9 @@ function attack(automatic = false) {
 }
 function advanceWeapon(d) {
   cooldown = Math.max(0, cooldown - d);
+  autoCooldown = Math.max(0, autoCooldown - d);
   swing = Math.max(0, swing - d);
-  if (save.autoFire && !cooldown && save.weapon !== null) attack(true);
+  if (save.autoFire && !autoCooldown && save.weapon !== null) attack(true);
   for (const shot of projectiles) {
     let travel = Math.min(shot.left, shot.w.speed*d);
     // Subdivide angled pellets so spread and wall hits survive slow frames.

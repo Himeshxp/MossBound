@@ -554,6 +554,9 @@ function simulate() {
   foe.y = p.y;
   advanceWeapon(fireDelay(2));
   assert.equal(foe.hp, 2);
+  advanceWeapon(fireDelay(2));
+  assert.equal(cooldown,0);
+  assert.equal(projectiles.length,0);
   advanceWeapon(fireDelay(2)-0.01);
   assert.equal(foe.hp, 2);
   advanceWeapon(0.011);
