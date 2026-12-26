@@ -15,6 +15,7 @@ const assert=require("node:assert/strict");
     await page.waitForFunction(()=>agreed && buttons.filter(b=>b.option).length===2);
     await page.touchscreen.tap(388,268);
     await screen("menu");
+    await page.evaluate(()=>{save.wallet=10000});
     const shopOnly=process.argv.includes("--shop-only");
     if(!shopOnly) {
       await page.evaluate(()=>{save.autoFull=false;start(0);state="pause"});

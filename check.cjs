@@ -21,7 +21,9 @@ const { chromium } = require("playwright-core");
     await page.waitForFunction(()=>lastScreen==="menu");
     const assert = require("node:assert/strict");
     assert.equal(await page.evaluate(() => state), "menu");
-    assert.equal(await page.evaluate(() => save.wallet), 1_000_000);
+    const localTools=await page.evaluate(()=>testing);
+    assert.equal(await page.evaluate(() => save.wallet),localTools ? 1_000_000 : 0);
+    if (!localTools) await page.evaluate(()=>{save.wallet=1000;persist()});
     assert.match(await page.evaluate(() => save.player), /^[A-Z]+[0-9]{4}$/);
     await page.mouse.click(437, 264);
     await page.waitForTimeout(120);
@@ -364,21 +366,23 @@ const { chromium } = require("playwright-core");
       state = "profile";
       localStorage.setItem("unrelated", "keep");
     });
-    await snap("test-profile");
-    await click(440, 49);
-    await snap("reset");
-    await click(181, 248);
-    assert.deepEqual(await page.evaluate(() =>
-      [save.weapon, save.fireRanks[2], save.autoFire, save.showFPS, save.volume, save.music]
-    ), [2, 1, false, true, 7, 5]);
-    await click(440, 49);
-    await Promise.all([page.waitForEvent("load"), page.mouse.click(395, 248)]);
-    await page.waitForFunction(() => typeof tex !== "undefined" && tex);
-    assert.deepEqual(
-      await page.evaluate(() => [save.wallet, save.weapon, save.open, save.scores.length,
-        save.totalKills, save.owned.length, localStorage.getItem("unrelated")]),
-      [1_000_000, null, 0, 0, 0, 2, "keep"],
-    );
+    if (localTools) {
+      await snap("test-profile");
+      await click(440, 49);
+      await snap("reset");
+      await click(181, 248);
+      assert.deepEqual(await page.evaluate(() =>
+        [save.weapon, save.fireRanks[2], save.autoFire, save.showFPS, save.volume, save.music]
+      ), [2, 1, false, true, 7, 5]);
+      await click(440, 49);
+      await Promise.all([page.waitForEvent("load"), page.mouse.click(395, 248)]);
+      await page.waitForFunction(() => typeof tex !== "undefined" && tex);
+      assert.deepEqual(
+        await page.evaluate(() => [save.wallet, save.weapon, save.open, save.scores.length,
+          save.totalKills, save.owned.length, localStorage.getItem("unrelated")]),
+        [1_000_000, null, 0, 0, 0, 2, "keep"],
+      );
+    }
     const phone = await browser.newPage({
       viewport: { width: 768, height: 432 },
       hasTouch: true,

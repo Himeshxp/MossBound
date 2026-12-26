@@ -20,8 +20,8 @@ let state = "menu",
   checkpoint,
   buttons = [],
   back;
-// Set to false before release to disable the testing features.
-const testing = true;
+// The optional test tools are excluded from the hosted build.
+const testing = typeof grantTestCoins === "function";
 let save = {};
 try {
   save = JSON.parse(localStorage.mossbound || "{}") || {};
@@ -109,11 +109,7 @@ if (save.run === undefined && Number.isInteger(save.flag) && maps[save.flag]) {
     },
   };
 }
-if (testing && !save.testGrant) {
-  save.wallet += 1_000_000;
-  save.testGrant = true;
-  persist();
-}
+if (testing) grantTestCoins();
 let theme = 0,
   shots,
   boss,

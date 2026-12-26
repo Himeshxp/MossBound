@@ -911,27 +911,6 @@ function profile() {
   if (testing) button("RESET DATA", 440, 49, 146, () => (state = "reset"));
 }
 
-let resetFailed = false;
-function resetScreen() {
-  backdrop("RESET TEST DATA?");
-  captionBox(288,77,350,144,80);
-  label("THIS ERASES YOUR LOCAL MOSSBOUND SAVE", 288, 93, 1, gold);
-  label("PROFILE   SCORES   PROGRESS   PURCHASES", 288, 121);
-  label("SETTINGS AND SAVED RUNS WILL ALSO BE LOST.", 288, 139);
-  label("FRESH WALLET   1000000 COINS", 288, 177, 1, gold);
-  if (resetFailed) label("COULD NOT CLEAR BROWSER STORAGE", 288, 205, 1, "#ff8585");
-  button("CANCEL", 181, 248, 170, () => (state = "profile"), true);
-  button("ERASE ALL", 395, 248, 170, () => {
-    if (!testing) return;
-    try {
-      localStorage.removeItem("mossbound");
-      location.reload();
-    } catch {
-      resetFailed = true;
-    }
-  });
-}
-
 function train(i) {
   const id = save.hero;
   const ranks = heroStats(id).ranks;

@@ -520,56 +520,6 @@ function worldMap() {
     focusIndex = 0;
   });
 }
-let debugMap = 0, debugMode = 0, debugBoss = 0;
-function openDebug() {
-  debugMode = back === "pause" ? runMode() : save.mode;
-  debugMap = back === "pause" ? level : save.level || 0;
-  debugBoss = Math.max(0, bossStages[debugMode].indexOf(debugMap));
-  state = "debug";
-}
-function debugMenu() {
-  backdrop("DEBUG");
-  wallet();
-  const arenas = bossStages[debugMode];
-  function row(y, title, value, change) {
-    label(title, 119, y - 4, 1, "#9beaff");
-    for (const dir of [-1, 1]) pageArrow(282 + dir * 96, y, dir, () => change(dir));
-    label(value, 282, y - 4, 1, cream);
-  }
-  function launch(i, fight) {
-    save.mode = debugMode;
-    start(i);
-    if (fight) {
-      p.x = boss.left + 12;
-      p.y = 13 * T;
-      cam = arenaCamera(boss);
-      warden(0, p.y, false);
-    }
-  }
-  row(88, "DIFFICULTY", modes[debugMode], dir => {
-    debugMode = (debugMode + dir + modes.length) % modes.length;
-    debugBoss = 0;
-  });
-  row(131, "MAP", (debugMap + 1) + "  " + maps[debugMap].name.toUpperCase(), dir => {
-    debugMap = (debugMap + dir + maps.length) % maps.length;
-  });
-  button("GO", 454, 131, 98, () => launch(debugMap, false), true);
-  const arena = arenas[debugBoss];
-  row(174, "BOSS", (arena + 1) + "  " + maps[arena].name.toUpperCase(), dir => {
-    debugBoss = (debugBoss + dir + arenas.length) % arenas.length;
-  });
-  button("FIGHT", 454, 174, 98, () => launch(arena, true), true);
-  label("SET COINS", 119, 218, 1, "#9beaff");
-  [0, 1000, 1000000].forEach((amount, i) => {
-    button(["ZERO", "1K", "1M"][i], 212 + i * 100, 222, 94, () => {
-      save.wallet = amount;
-      persist();
-      fx("select");
-    }, save.wallet === amount);
-  });
-  label("GO AND FIGHT REPLACE THE CURRENT RUN", 288, 245, 1, gold);
-  button("BACK", 288, 277, 122, () => state = "settings");
-}
 function overlay() {
   rect(0, 0, W, H, "#091329aa");
   menuFrame(136,13,304,294,"grove");

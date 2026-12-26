@@ -61,6 +61,13 @@
     <script src="items.js"></script>
     <script src="item-art.js"></script>
     <script src="journal.js"></script>
+    <!-- local tools -->
+    <script>
+      if (location.protocol === "file:" || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
+        document.write('<script src="debug.local.js"><\/script>');
+      }
+    </script>
+    <!-- end local tools -->
     <script src="game.js"></script>
   </body>
 </html>
