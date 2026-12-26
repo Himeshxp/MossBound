@@ -234,17 +234,17 @@ function simulate() {
   assert.equal(save.scores.length, records);
   start(0);
   assert.equal(revivePrice(), 100);
-  save.wallet = 3726;
+  save.wallet = 3567;
   buy("hero", 3);
   buy("hero", 3);
   buy("skin", 1);
-  assert.equal(save.wallet, 1134); // retired coin purchase cannot spend funds
+  assert.equal(save.wallet, 567); // retired coin purchase cannot spend funds
   buy("upgrade", 2);
-  assert.equal(itemValue("freeze"), 4.5);
+  assert.equal(itemValue("freeze"), 6.5);
   assert.equal(save.wallet, 0);
   buy("hero", 4);
   assert.equal(save.hero, 3);
-  save.wallet = 2418;
+  save.wallet = 2100;
   train(2);
   train(2);
   train(2);
@@ -481,7 +481,7 @@ function simulate() {
     assert.equal(mode,n%3===1 ? 0 : 1);
     assert.equal(!!boss,n%3===0);
     if(boss){
-      if(n<=12) assert.equal(boss.maxHP,[380,600,800,960][n/3-1]);
+      if(n<=12) assert.equal(boss.maxHP,[300,500,700,900][n/3-1]);
       seen.add(boss.name);
       p.x=boss.left;
       warden(0,p.y,false);
@@ -526,7 +526,7 @@ function simulate() {
   }
   save.upgrades.forEach((_, i) => gearSteps.forEach(() => buy("upgrade", i)));
   weapons.forEach((_, i) => equipWeapon(i));
-  assert.equal(500000 - save.wallet, 262061);
+  assert.equal(500000 - save.wallet, 218498);
   weapons.forEach((w, i) => {
     for(let j=0;j<4;j++){
       const before = weaponValues(i);
@@ -539,7 +539,7 @@ function simulate() {
     }
     assert.equal(fireDelay(i), w.delay / 1.75);
   });
-  assert.equal(500000 - save.wallet, 358136);
+  assert.equal(500000 - save.wallet, 311498);
   save.autoFire = true;
   save.weapon = 2;
   save.mode = 0;
@@ -552,11 +552,13 @@ function simulate() {
   advanceWeapon(1);
   assert.equal(projectiles.length, 0);
   foe.y = p.y;
-  advanceWeapon(0.2);
+  advanceWeapon(fireDelay(2));
   assert.equal(foe.hp, 2);
-  advanceWeapon(fireDelay(2) * 2);
+  advanceWeapon(fireDelay(2)-0.01);
   assert.equal(foe.hp, 2);
-  advanceWeapon(0.2);
+  advanceWeapon(0.011);
+  assert.equal(projectiles.length,1);
+  advanceWeapon(0.12);
   assert(foe.dead);
   start(6);
   save.run.newRoute = false;
@@ -582,25 +584,25 @@ function testItems() {
   assert(!activateItem("medkit"));
   p.hp=10;
   activateItem("medkit");
-  assert.equal(p.hp,25);
+  assert.equal(p.hp,27);
   for (const k of ["armor","speed","shield","extra","double","double","jump","feather","wings"]) activateItem(k);
   tickItems(1);
   activateItem("speed");
   assert.equal(effects.speed,4);
   p.safe=0;
   hurt(false,true);
-  assert.deepEqual([effects.shield,p.shield,effects.jump,effects.double,p.hp],[undefined,28,3,30,35]);
+  assert.deepEqual([effects.shield,p.shield,effects.jump,effects.double,p.hp],[undefined,27,3,32,38]);
   activateItem("shield");
   hurt(true);
-  assert.deepEqual([effects.shield,p.shield,build.hp],[12,28,60]);
+  assert.deepEqual([effects.shield,p.shield,build.hp],[10,27,61]);
   start(0,true);
   assert.deepEqual(loot.map(o=>o.key),initial);
-  assert.deepEqual([effects.shield,effects.double,build.hp,p.hp],[12,30,60,15]);
+  assert.deepEqual([effects.shield,effects.double,build.hp,p.hp],[10,32,61,18]);
   completeStage();
   start(1,false,true);
-  assert.equal(build.hp,60);
+  assert.equal(build.hp,61);
   tickItems(60);
-  assert(!effects.armor && !effects.wings && effects.double===30);
+  assert(!effects.armor && !effects.wings && effects.double===32);
   activateItem("magnet");
   const coin={type:0,x:p.x+90,y:p.y-11};
   loot=[coin];
@@ -608,14 +610,15 @@ function testItems() {
   collectLoot(1/120);
   assert(coin.x>p.x+89 && coin.x<p.x+90 && !coin.dead);
   for(let i=0;i<100;i++) collectLoot(1/120);
-  assert(coin.dead && score===before+2 && effects.double===29);
+  assert(coin.dead && score===before+2 && effects.double===31);
   loot=Array.from({length:30},()=>({type:0,x:p.x,y:p.y-11}));
   collectLoot(1/120);
-  assert.equal(score,before+61);
+  assert.equal(score,before+62);
   start(2);
   assert.deepEqual(effects,{});
   assert.equal(build.hp,50);
   const enemy=mobs[0];
+  assert.equal(itemValue("bomb"),120);
   enemy.x=p.x+115;
   enemy.y=p.y;
   const elite={...enemy,elite:true},far={...enemy,x:p.x+itemValue("bomb")+1};
@@ -630,7 +633,7 @@ function testItems() {
   boss.active=true;
   p.x=boss.left;
   combat(0.1,p.y,false);
-  assert(Math.abs(boss.clock-0.06)<1e-6);
+  assert(Math.abs(boss.clock-0.05)<1e-6);
   tickItems(5);
   raid={wait:1};
   activateItem("cloak");
@@ -639,6 +642,10 @@ function testItems() {
   moveMob(shooter,0.01);
   assert(!shots.length && !shooter.warn);
   tickItems(7);
+  assert(effects.cloak);
+  damageEnemy(shooter,1);
+  assert(!effects.cloak);
+  shooter.stun=0;
   shooter.wait=0.001;
   moveMob(shooter,0.01);
   assert.equal(shots.length,1);
@@ -650,11 +657,12 @@ function testItems() {
   p.grace=0;
   buffer=0.1;
   step(1/120);
-  assert(p.flapsUsed===1 && p.v < -280);
+  assert.equal(limits.wings,45);
+  assert(p.flapsUsed===1 && p.v < -245 && p.v >= -260);
   p.v=1;
   buffer=0.1;
   step(1/120);
-  assert(p.flapsUsed===2 && p.v < -280);
+  assert(p.flapsUsed===2 && p.v < -245 && p.v >= -260);
   p.v=1;
   buffer=0.1;
   step(1/120);
@@ -663,7 +671,7 @@ function testItems() {
   for(let i=0;i<80;i++) step(1/120);
   assert(p.ground && p.flapsUsed===0);
   for(let i=0;i<5;i++) activateItem("extra");
-  assert.equal(build.hp,80);
+  assert.equal(build.hp,83);
   saveRun();
   delete save.run.stats.effects;
   save.run.stats.rareType=5;
@@ -703,9 +711,9 @@ function testItems() {
     save.reserved=k;
     useReserved();
     assert.equal(save.reserved,undefined,k);
-    if(k==="medkit") assert.equal(p.hp,24);
+    if(k==="medkit") assert.equal(p.hp,25);
     else if(k==="bomb") assert(mobs[0].dead);
-    else if(k==="double") assert.equal(effects.double,39); // purchased pack includes 15 bonus uses
+    else if(k==="double") assert.equal(effects.double,41); // purchased pack includes 16 bonus uses
     else assert.equal(effects[k],itemValue(k),k);
   }
   for(const k of exclusions[3]) {

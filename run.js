@@ -151,9 +151,9 @@ function recoveryPool(run) {
   return [
     {key:"hp",icon:"medkit",name:"HEALTH",gain:hp,text:"RESTORE "+hp+" HP"},
     {key:"shield",icon:"shield",name:"HERO SHIELD",gain:shield,text:"RESTORE "+shield+" SH"},
-    {key:"speed",icon:"speed",name:"SPEED SHOES",gain:boonSeconds.speed,text:"8 PERCENT FASTER / 20S"},
+    {key:"speed",icon:"speed",name:"SPEED SHOES",gain:boonSeconds.speed,text:limits.speed+" PERCENT FASTER / 20S"},
     {key:"guard",icon:"shield",name:"BARRIER",gain:25,text:"25 POINTS / UP TO 20S"},
-    {key:"armor",icon:"armor",name:"ARMOR",gain:boonSeconds.armor,text:"30 PERCENT LESS DMG / 10S"},
+    {key:"armor",icon:"armor",name:"ARMOR",gain:boonSeconds.armor,text:limits.armor+" PERCENT LESS DMG / 10S"},
     {key:"double",icon:"double",name:"COIN DOUBLER",gain:15,text:"15 EXTRA DOUBLED COINS"},
   ].filter(o=>o.gain>0);
 }
@@ -409,21 +409,21 @@ let heroPage = 0;
 // About 2,000 coins per full Easy campaign.
 const heroes = {
   0: ["PIP", "WIDER COIN REACH", 0],
-  3: ["FINN", "LATE LEDGE JUMP", 2592],
-  4: ["BEA", "QUICK BRAKING", 3564],
-  5: ["RIVET", "5 MORE SHIELD", 6156],
-  6: ["ORBIT", "MAGNET BOOST", 4374],
-  7: ["POGO", "HIGHER STOMP", 5184],
-  8: ["MOMO", "HIGHER AIR JUMP", 8505],
-  9: ["KNIGHT","-2 HIT DAMAGE",10530],
-  10: ["SHADE","12% SLOWER FALL",11340],
-  11: ["EMBER","+3 STOMP DAMAGE",7128],
+  3: ["FINN", "LATE LEDGE JUMP", 3000],
+  4: ["BEA", "QUICK BRAKING", 4000],
+  5: ["RIVET", "5 MORE SHIELD", 6000],
+  6: ["ORBIT", "MAGNET BOOST", 4000],
+  7: ["POGO", "HIGHER STOMP", 5000],
+  8: ["MOMO", "HIGHER AIR JUMP", 9000],
+  9: ["KNIGHT","-2 HIT DAMAGE",11000],
+  10: ["SHADE","12% SLOWER FALL",11000],
+  11: ["EMBER","+3 STOMP DAMAGE",7000],
 };
 // Hero IDs remain stable across saved runs, outfits and training.
 const roster = Object.keys(heroes).map(Number);
 const shopHeroes = [...roster].sort((a,b)=>heroes[a][2]-heroes[b][2]);
 const gearSteps = [1, 2, 4];
-const trainingPrices = [324, 648, 1296];
+const trainingPrices = [300, 650, 1000];
 // Keep dye IDs stable for old purchases and saved outfits.
 const skins = ["ORIGINAL","GLACIER","HONEY","MIDNIGHT"];
 const skinLevels = [5,10,20];
@@ -677,7 +677,7 @@ function shopPrice(kind, index) {
   if (kind !== "upgrade") return;
   const k=gearKeys[index], step=gearSteps[save.upgrades[index]];
   if (!step) return undefined;
-  return gearCosts[k][1]*step;
+  return Math.round(gearCosts[k][1]*step/2);
 }
 function buy(kind, index) {
   if (kind==="upgrade" && !gearKeys[index]) return;
@@ -711,7 +711,7 @@ function purchaseRank(i,shownRank) {
 }
 function shop() {
   backdrop("TRAIL SHOP");
-  wallet();
+  wallet(save.wallet,72,39);
   ["HEROES", "SKINS", "GEAR", "TRAIN", "ARMORY"].forEach((name, i) =>
     button(name, [105,201,288,375,471][i], 83, [96,86,78,86,96][i], () => {
       feedbackUntil = 0;
@@ -953,7 +953,7 @@ function train(i) {
 
 function training() {
   backdrop("HERO TRAINING");
-  wallet();
+  wallet(save.wallet,72,39);
   const id = save.hero,
     values = heroStats(id);
   captionBox(288,70,452,164);

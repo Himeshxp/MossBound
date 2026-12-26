@@ -2,7 +2,7 @@
 const weapons = [
   {
     name: "BAT",
-    cost: 1944,
+    cost: 2000,
     damage: 6,
     range: 36,
     delay: 0.23,
@@ -18,7 +18,7 @@ const weapons = [
   },
   {
     name: "BOW",
-    cost: 5022,
+    cost: 5000,
     damage: 9,
     range: 225,
     delay: 0.4,
@@ -42,7 +42,7 @@ const weapons = [
   },
   {
     name: "PISTOL",
-    cost: 9720,
+    cost: 10000,
     damage: 13,
     range: 320,
     delay: 0.3,
@@ -60,7 +60,7 @@ const weapons = [
   },
   {
     name: "SNIPER",
-    cost: 14580,
+    cost: 15000,
     damage: 19,
     range: 560,
     delay: 0.62,
@@ -78,7 +78,7 @@ const weapons = [
     ],
   },
   {
-    name:"SWORD",cost: 3564,damage:10,range:48,delay:0.31,speed:0,color:"#a8daff",
+    name:"SWORD",cost: 4000,damage:10,range:48,delay:0.31,speed:0,color:"#a8daff",
     pixels:[
       ".....kk...............",
       ".....kgkkkkkkkkkkkkk..",
@@ -90,7 +90,7 @@ const weapons = [
     ]
   },
   {
-    name:"SHOTGUN",cost: 12150,damage:8,pellets:3,range:155,delay:0.66,speed:490,color:"#ffa27b",
+    name:"SHOTGUN",cost: 12000,damage:8,pellets:3,range:155,delay:0.66,speed:490,color:"#ffa27b",
     pixels:[
       ".........kk....k....k.",
       ".......kkbbkkkkkkkkkkk",
@@ -115,14 +115,13 @@ const weaponInk = {
   g: "#ee9a40",
   d: "#914332",
 };
-let autoWait = 0, shotDelay = 0, projectiles = [],
+let shotDelay = 0, projectiles = [],
   cooldown = 0,
   swing = 0,
   aim = 1;
 function resetWeapon() {
   projectiles = [];
   cooldown = swing = 0;
-  autoWait = 0.65;
 }
 function equipWeapon(index) {
   const w = weapons[index],
@@ -150,7 +149,9 @@ function tuningPrice(i,stat,rank) {
   if (!price) return;
   // Fire rate compounds with damage. Heavy shots and volleys gain 2-3 damage per rank.
   const premium=stat===0 || (stat===3 && (i===2 || i===3 || weapons[i].pellets));
-  return premium ? price*1.25 : price;
+  const cost=premium ? price*1.25 : price;
+  const unit=cost>=1000 ? 1000 : 25;
+  return Math.round(cost/unit)*unit;
 }
 let tuning = 0;
 function weaponValues(i, ranks = save.weaponRanks[i], fire = save.fireRanks[i]) {
@@ -160,7 +161,7 @@ function weaponValues(i, ranks = save.weaponRanks[i], fire = save.fireRanks[i]) 
 }
 function tune() {
   backdrop(weapons[tuning].name + " UPGRADES");
-  wallet();
+  wallet(save.wallet,72,39);
   captionBox(288,68,430,191,166);
   const values = weaponValues(tuning);
   const ranks = [save.fireRanks[tuning], ...save.weaponRanks[tuning]];
@@ -197,7 +198,7 @@ function upgradeRate(i, stat = 0) {
 function armory() {
   backdrop("ARMORY");
   button("BACK", 451, 48, 110, () => (state = "shop"));
-  wallet();
+  wallet(save.wallet,72,39);
   captionNote("AUTO FIRE IN SETTINGS",288,75,"#bceaff");
   const pages=armoryOrder.length/3;
   for (const dir of [-1,1]) pageArrow(288+dir*222,174,dir,()=>{
@@ -267,7 +268,7 @@ function weaponHit(e, dir, stats) {
   damageEnemy(e,stats[3],false,true);
 }
 function attack(automatic = false) {
-  if (boss?.victory > 0) return;
+  if (boss?.victory > 0 || (automatic && effects.cloak)) return;
   const w = weapons[save.weapon];
   if (!w || outside || state !== "play" || cooldown > 0 || p.stun > 0) return;
   const x = p.x,
@@ -284,7 +285,6 @@ function attack(automatic = false) {
   }
   if (automatic && (!visible(hit) || (hit.target === boss && !boss.open))) return;
   cooldown = shotDelay = fireDelay(save.weapon);
-  autoWait = shotDelay * 2.5;
   swing = 0.2;
   p.face = aim;
   fx(w.name.toLowerCase());
@@ -307,11 +307,7 @@ function attack(automatic = false) {
 function advanceWeapon(d) {
   cooldown = Math.max(0, cooldown - d);
   swing = Math.max(0, swing - d);
-  autoWait -= d;
-  if (save.autoFire && autoWait <= 0 && save.weapon !== null && !outside) {
-    autoWait = 0.08;
-    attack(true);
-  }
+  if (save.autoFire && !cooldown && save.weapon !== null) attack(true);
   for (const shot of projectiles) {
     let travel = Math.min(shot.left, shot.w.speed*d);
     // Subdivide angled pellets so spread and wall hits survive slow frames.

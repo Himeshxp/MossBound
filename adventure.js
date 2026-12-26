@@ -28,10 +28,10 @@ function interact() {
   }
 }
 const guardians = [
-  {key:"warden", name:"WARDEN", height:92, hp:380, metal:"#754163", edge:"#b57582", light:"#ff633b"},
-  {key:"frostJaw", name:"FROST JAW", height:68, hp:600, metal:"#276aa6", edge:"#7beaff", light:"#6effff"},
-  {key:"voidMoth", name:"VOID MOTH", height:84, hp:800, metal:"#6035aa", edge:"#e183ff", light:"#ff65cf"},
-  {key:"ashKing", name:"ASH KING", height:124, hp:960, metal:"#9e3027", edge:"#ff8e39", light:"#ffdd58"},
+  {key:"warden", name:"WARDEN", height:92, hp:300, metal:"#754163", edge:"#b57582", light:"#ff633b"},
+  {key:"frostJaw", name:"FROST JAW", height:68, hp:500, metal:"#276aa6", edge:"#7beaff", light:"#6effff"},
+  {key:"voidMoth", name:"VOID MOTH", height:84, hp:700, metal:"#6035aa", edge:"#e183ff", light:"#ff65cf"},
+  {key:"ashKing", name:"ASH KING", height:124, hp:900, metal:"#9e3027", edge:"#ff8e39", light:"#ffdd58"},
 ];
 function guardianHistory(profile) {
   const old = profile.guardianHistory;
@@ -56,8 +56,8 @@ function makeBoss() {
   const mixed = stats.seed != null && (stats.endless || mode >= 2);
   const type = mixed ? shuffled([0,1,2,3],runRandom(stats.seed,30000 + Math.floor(round/4)))[round%4] : round%4;
   const form = guardians[type], baseHP = guardians[round%4].hp;
-  const maxHP = stats.endless ? (round < 4 ? baseHP : 960 + 80*Math.min(round-3,6))
-    : Math.max(380, baseHP + (mode-1)*20);
+  const maxHP = stats.endless ? (round < 4 ? baseHP : guardians[3].hp + 76*Math.min(round-3,6))
+    : Math.max(guardians[0].hp, baseHP + (mode-1)*20);
   return { ...form, type, round, left:arenaStart(level)*T, right:(arenaStart(level)+arenaWidth)*T, stomps:0, cycle:0, open:false, x: (arenaStart(level)+arenaWidth/2)*T, y: 13 * T, hp: maxHP, maxHP, clock: 0, safe: 0, active: false };
 }
 function stomp(held) {
@@ -68,6 +68,7 @@ function stomp(held) {
   fx("stomp");
 }
 function shoot(x, y, v, kind, source = null) {
+  if (effects.cloak) return;
   shots.push({ x, y, v, kind, source, age:0, life:kind?3.4:2.6 });
   burst(x, y, "#ffa445", 4);
 }
@@ -127,6 +128,12 @@ function warden(d, last, held) {
     }
     return;
   }
+  // Finish a leap already in progress, then wait for a visible target.
+  if (effects.cloak && (!b.pattern || b.clock<b.wind)) {
+    b.clock=0;
+    b.pattern=null;
+    return guardianContact(b,last);
+  }
   b.clock += d;
   const phase = b.hp <= b.maxHP/3 ? 3 : b.hp <= b.maxHP*2/3 ? 2 : 1;
   if (!b.pattern) {
@@ -137,16 +144,16 @@ function warden(d, last, held) {
     b.wind = 1.15 - mode*0.09 - (phase-1)*0.06 - pressure;
     b.rest = b.wind + 0.7*((b.pattern==="sweep" ? 0.94 : b.pattern==="dive" ? 1.32 : 1.06) - mode*0.045);
     b.from = b.x;
-    b.to = clamp(effects.cloak ? b.x : p.x,b.left+56,b.right-56);
+    b.to = clamp(p.x,b.left+56,b.right-56);
     b.phase = phase;
     b.ice=[];
     if(b.type===1 && alt) {
-      const target=clamp(effects.cloak?b.x:p.x,b.left+86,b.right-86);
+      const target=clamp(p.x,b.left+86,b.right-86);
       b.ice=[target-78,target,target+78];
     }
   }
   const age = b.clock, sweep = b.pattern==="sweep";
-  if (age < b.wind*0.55) b.to = clamp(effects.cloak ? b.x : p.x,b.left+56,b.right-56);
+  if (age < b.wind*0.55) b.to = clamp(p.x,b.left+56,b.right-56);
   const f = clamp((age-b.wind)/(b.rest-b.wind),0,1);
   if (age < b.rest) {
     b.x = b.from+(b.to-b.from)*f*f*(3-2*f);
@@ -174,6 +181,9 @@ function warden(d, last, held) {
       b.safe = 0.38;
     }
   }
+  guardianContact(b,last);
+}
+function guardianContact(b,last) {
   // The exposed core is a separate spring target. The sentinel never resizes.
   const top = b.y - (b.open ? 40 : b.height);
   if (b.safe>0 || Math.abs(p.x-b.x)>36 || p.y<top || p.y>=b.y+19) return;
@@ -183,13 +193,14 @@ function warden(d, last, held) {
     b.safe=0.29;
     damageEnemy(b,b.open ? 20 : 10,true);
     if (b.hp && ++b.stomps >= (b.hp<=b.maxHP/3?1:2)) evadeStomp(b);
-  } else if (!b.open) hurt(false,false,0,true,b);
+  } else if (!effects.cloak && !b.open) hurt(false,false,0,true,b);
 }
 function combat(d, last, held) {
   enterCourt();
   if (!inArena()) fightMobs(d, last, held);
   if (state !== "play") return;
   warden(effects.freeze ? d*(1-limits.bossSlow/100) : d, last, held);
+  if (effects.cloak) { shots=[]; return; }
   if (effects.freeze) return;
   for (const o of shots) {
     o.x += o.v * d;
@@ -350,17 +361,17 @@ function drawWarden(b) {
       panel(R(cam)+223,37,130,15,ink);
       label("STOMP THE PLUS",R(cam)+288,41,1,gold);
     }
-    if (b.open && (b.phase===3 || (b.type===3 && b.phase>=2)) && !b.echo && b.clock>b.rest+0.42) {
+    if (!effects.cloak && b.open && (b.phase===3 || (b.type===3 && b.phase>=2)) && !b.echo && b.clock>b.rest+0.42) {
       for (const side of [-1,1]) disc(R(b.x)+side*38,226,5,gold);
     }
-    if (!b.dodge && b.pattern && !b.open && !b.victory) {
+    if (!effects.cloak && !b.dodge && b.pattern && !b.open && !b.victory) {
       for(const x of b.ice) {
         for(let y=99;y<230;y+=10) rect(x-1,y,2,4,"#a6ffffaf");
         for(let j=0;j<6;j++) rect(x-5+j,86+j*2,11-j*2,2,b.light);
         rect(x-8,230,16,3,b.light);
       }
     }
-    if (!b.dodge && b.pattern && b.clock<b.wind) {
+    if (!effects.cloak && !b.dodge && b.pattern && b.clock<b.wind) {
       for (let i=-3;i<=3;i++) rect(b.to+i*10-3,228,7,4,"#ff674d");
       panel(R(cam)+248,37,80,15,ink);
       label(b.pattern==="leap"?"MOVE":attackHints[b.type],R(cam)+288,41,1,gold);

@@ -71,6 +71,7 @@ if (!heroes[save.hero]) {
 if (save.run?.hero != null && !heroes[save.run.hero]) save.run.hero = 0;
 save.totalKills ??= save.run?.stats?.kills ?? 0;
 if (!save.player) {
+  state="agreement";
   const names = ["MOSS", "PINE", "EMBER", "CLOVER", "ACORN", "BIRCH"];
   save.player =
     names[Math.floor(Math.random() * names.length)] + Math.floor(1000 + Math.random() * 9000);
@@ -128,6 +129,7 @@ function notifyPlayer(message) {
   noticeTime = 2.3;
 }
 function persist() {
+  if (state==="agreement") return;
   try {
     localStorage.mossbound = JSON.stringify(save);
   } catch {}
@@ -236,7 +238,7 @@ function start(i, resume = false, carry = false, rank = 0) {
   if (old?.defeated && boss) boss.hp = 0;
   respawn(hp, shield);
   if (boss && old?.bossHP != null) {
-    // Preserve the defeated fraction for checkpoints from before the HP increase.
+    // Preserve the remaining health fraction when boss health changes.
     const previousMax=old.bossMaxHP || boss.maxHP/2;
     boss.hp=Math.min(boss.maxHP, Math.round(old.bossHP*boss.maxHP/previousMax));
   }
@@ -314,7 +316,7 @@ function hurt(fall = false, spike = false, bonus = 0, guardian = false, source =
   if (!fall && (p.safe>1e-8 || (source && p.contactUntil.get(source)>stats.seconds+1e-8))) return;
   stats.stageDamaged = true;
   fx("hit");
-  const damage = mitigate(guardian ? [7,11,17,21][mode] : damageByMode[mode] + bonus, fall);
+  const damage = mitigate(guardian ? [8,12,18,22][mode] : damageByMode[mode] + bonus, fall);
   const absorbed = fall ? 0 : Math.min(p.shield, damage);
   p.shield -= absorbed;
   p.hp = Math.max(0, p.hp - (damage - absorbed));
@@ -330,7 +332,7 @@ function hurt(fall = false, spike = false, bonus = 0, guardian = false, source =
     }
     p.stun = mobContact ? 0.08 : 0.13;
     p.grace = 0;
-    p.safe = guardian ? 0.4 : mobContact ? 0.25 : 0.15;
+    p.safe = guardian ? 0.5 : mobContact ? 0.32 : 0.22;
     if (source && !guardian) p.contactUntil.set(source,stats.seconds+0.6);
     const away = source && !spike ? Math.sign(p.x-source.x) : 0;
     p.u = (away || -p.face) * (mobContact ? 105 : 150);
@@ -424,9 +426,9 @@ function step(d) {
   p.v = Math.min(540*gravity, p.v + 1120 * gravity * d);
   const oldX=p.x;
   p.x = clamp(p.x + p.u * d, 7, outside ? W - 7 : (m.end + 3) * T);
-  if (boss?.active && !boss.dodge) {
+  if (!effects.cloak && boss?.active && !boss.dodge) {
     blockContact(oldX,boss,36,boss.open?40:boss.height);
-  } else if (!inArena()) {
+  } else if (!effects.cloak && !inArena()) {
     for (const e of mobs) if (!e.dead) blockContact(oldX,e,e.half+5,e.height);
   }
   const overlap = (b) => p.x + 6 > b.x && p.x - 6 < b.x + b.w;
@@ -515,6 +517,8 @@ function action(k) {
   else if (k === "I" && state === "menu") choose(0);
   else if (k === "F") fullscreen();
   else if (k === "ESC" || k === "P") {
+    if (state==="agreement") return;
+    if (state==="terms" || state==="credits") { state="settings"; return; }
     if (journalBack()) return;
     if (state === "between" || state === "recovery" || state === "revive" || waitingForResults()) return;
     if (state === "play") {
@@ -684,7 +688,7 @@ function create() {
   window.visualViewport?.addEventListener("resize",refresh);
   window.addEventListener("keyup",e=>pressedCodes.delete(e.code));
   window.addEventListener("pointerup",()=>{
-    if (manualFull && state==="settings") fullscreen(false,true);
+    if (manualFull) fullscreen(false,true);
     manualFull=false;
     if (pendingFull && (launchAt>=0 || state==="play")) fullscreen(true);
     pendingFull=false;

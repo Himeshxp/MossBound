@@ -175,9 +175,11 @@ function settingsPage() {
       toggle("autoFull","AUTO FULLSCREEN",98);
       option(isFull()?"EXIT FULLSCREEN":"ENTER FULLSCREEN",139,()=>fullscreen());
     } else line("THIS BROWSER USES WINDOWED PLAY",114);
-    toggle("autoFire","AUTO FIRE",186);
-    line("MANUAL ATTACKS ARE ALWAYS AVAILABLE",211);
-    if (testing && !activity) option("DEBUG",252,openDebug);
+    toggle("autoFire","AUTO FIRE",177);
+    line("MANUAL ATTACKS ARE ALWAYS AVAILABLE",194);
+    button("TERMS",304,222,125,()=>state="terms");
+    button("CREDITS",436,222,125,()=>state="credits");
+    if (testing && !activity) option("DEBUG",262,openDebug);
   } else if (settingsTab === 1) {
     option("KEYBOARD",98,()=>{state="keyboard";messageUntil=0;});
     option("TOUCH LAYOUT",139,openLayout);
@@ -220,4 +222,55 @@ function settingsPage() {
     line("BOSS AND HAZARD WARNINGS STAY ON",260);
   }
   if (t<messageUntil) line(settingMessage,282,gold);
+}
+
+
+let agreed=false;
+function termsPage() {
+  const first=state==="agreement";
+  backdrop("TERMS & CONDITIONS");
+  captionBox(288,68,436,176);
+  const lines=[
+    "PLAY & PROGRESS",
+    "PLAY FOR PERSONAL USE. DO NOT DISRUPT THE GAME.",
+    "USE A NICKNAME. KEEP PERSONAL DETAILS OUT OF YOUR NAME.",
+    "WE SAVE YOUR NAME / SETTINGS / SCORES / PROGRESS",
+    "AND PURCHASES LOCALLY TO RESUME PLAY. NO CLOUD BACKUP.",
+    "CLEARING BROWSER DATA OR RESETTING CAN ERASE YOUR SAVE.",
+    "THE GAME LOADS PHASER FROM JSDELIVR WHICH RECEIVES YOUR IP.",
+    "COPYRIGHT & REPORTS",
+    "MOSSBOUND AND THIRD PARTY WORKS BELONG TO THEIR OWNERS.",
+    "DO NOT COPY OR REDISTRIBUTE WITHOUT PERMISSION UNLESS",
+    "THE LICENSE OR LAW ALLOWS IT. REPORT SUSPECTED INFRINGEMENT",
+    "TO THE DEVELOPERS WITH THE WORK AND PROOF OF OWNERSHIP."
+  ];
+  lines.forEach((text,i)=>label(text,288,78+i*14,1,i===0||i===7?gold:cream));
+  if (!first) return button("BACK",288,268,152,()=>state="settings");
+  button("   I AGREE",188,268,162,()=>{agreed=!agreed;focusIndex=agreed?1:0;},agreed);
+  panel(126,260,15,15,ink,2);
+  rect(128,262,11,11,cream);
+  if (agreed) {
+    for(let i=0;i<4;i++) rect(129+i,267+i,2,2,"#096948");
+    for(let i=0;i<7;i++) rect(132+i,270-i,2,2,"#096948");
+  }
+  if (agreed) button("CONTINUE",388,268,162,()=>{
+    if (!agreed || state!=="agreement") return;
+    save.termsVersion=1;
+    state="menu";
+    persist();
+  },true);
+  else label("CONTINUE",388,262,2,"#98a9b6");
+}
+function creditsPage() {
+  backdrop("CREDITS");
+  captionBox(288,69,404,173);
+  label("DEVELOPERS",288,79,1,gold);
+  label("HIMESH KUMAR & NISHANT KUMAR",288,93,2,cream);
+  label("SOUND EFFECTS",288,120,1,gold);
+  label("PIXABAY.COM / ELEVENLABS.IO",288,135,"compact");
+  label("MODELS & ASSETS",288,162,1,gold);
+  label("KENNEY.NL",288,177,"compact");
+  label("SPECIAL THANKS",288,202,1,gold);
+  label("OPENAI GPT ASTRA",288,216,2,cream);
+  button("BACK",288,268,152,()=>state="settings");
 }

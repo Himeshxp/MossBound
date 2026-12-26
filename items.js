@@ -15,18 +15,18 @@ const items = {
   wings: ["WINGS",3,10,"PRESS JUMP AFTER AIR JUMPS. VOID STILL HURTS."],
   bomb: ["BOMB",3,0,"BLASTS ORDINARY FOES ON PICKUP. SPARES ELITES AND BOSSES."],
   extra: ["EXTRA HP",3,0,"RAISES MAX AND CURRENT HP FOR THIS RUN."],
-  cloak: ["INVISIBILITY",3,6,"BREAKS TARGET LOCK. CONTACT AND SHOTS STILL HURT."],
-  freeze: ["TIME FREEZE",4,4,"STOPS FOES AND THEIR SHOTS. CONTACT STILL HURTS."]
+  cloak: ["INVISIBILITY",3,9,"HIT A FOE TO BREAK STEALTH AND ALERT NEARBY FOES."],
+  freeze: ["TIME FREEZE",4,6,"STOPS FOES AND THEIR SHOTS. CONTACT STILL HURTS."]
 };
-const limits = {speed:8,jump:8,feather:15,wings:55,lift:300,flaps:2,armor:30,double:15,
-  bomb:132,extra:10,maxExtra:30,bossSlow:40};
+const limits = {speed:9,jump:9,feather:18,wings:45,lift:260,flaps:2,armor:33,double:16,
+  bomb:120,extra:11,maxExtra:33,bossSlow:50};
 const exclusions = {3:["medkit","shield","armor","extra"]};
 const gearKeys=["shield","magnet","freeze","medkit","reach","bounty",
   ...Object.keys(items).filter(k=>!["shield","magnet","freeze","medkit"].includes(k))];
 // About 2,000 coins per 13-stage Easy clear. A reserve buys one use,
 // while a rank improves every future pickup. Doubler must pay for itself.
 const gearCosts = {
-  //        reserve, first rank
+  //        reserve before rounding, upgrade base before half-price scaling
   medkit: [81,243],
   magnet: [105,308],
   speed: [122,356],
@@ -44,7 +44,7 @@ const gearCosts = {
   bounty: [null,972]
 };
 function pickupPrice(k) {
-  return gearCosts[k][0];
+  return Math.round(gearCosts[k][0]/10)*10;
 }
 function thinPickups(list,seed) {
   // Keep saved loot indices and the original tier rolls. Never remove the sole drop.
@@ -120,8 +120,8 @@ function normalizeGear(ranks) {
 }
 function itemValue(k,rank=save.upgrades[gearKeys.indexOf(k)]) {
   switch (k) {
-    case "shield": return 12+3*rank+(save.hero===5?5:0);
-    case "medkit": return 30+5*rank;
+    case "shield": return 10+3*rank+(save.hero===5?5:0);
+    case "medkit": return 33+5*rank;
     case "reach": return 4*rank;
     case "bounty": return rank;
     case "double": return limits.double+3*rank;
@@ -178,7 +178,7 @@ function bombTarget(e,radius,x=p.x,y=p.y-11) {
   return !e.dead && !e.elite && Math.hypot(e.x-x,e.y-e.height/2-y)<=radius;
 }
 function magnetRange() {
-  return (save.hero===6?158:110)+itemValue("reach");
+  return (save.hero===6?170:120)+itemValue("reach");
 }
 function rollItem(random, difficulty, banned = exclusions[difficulty] || []) {
   const pools = tiers.map((_,i)=>Object.keys(items).filter(k=>items[k][1]===i && !banned.includes(k)));
@@ -257,7 +257,13 @@ function activateItem(k,reserved=false) {
   else effects[k]=Math.max(value,effects[k]||0);
   if (k==="cloak") {
     raid=null;
-    for (const e of mobs) e.windup=e.charge=e.evade=0;
+    shots=[];
+    if (outside) outside.shots=[];
+    for (const e of mobs) {
+      e.windup=e.charge=e.evade=e.alert=0;
+      e.warn=false;
+      e.wait=undefined;
+    }
   }
   flashItem(k);
   if (items[k][1]>=2) floatLabel(p.x,p.y-38,items[k][0],tiers[items[k][1]][2],0.75);

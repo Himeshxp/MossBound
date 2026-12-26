@@ -779,13 +779,14 @@ function drawScoreStrip() {
   const difficulty=activity?"MEDIUM":modes[runMode()];
   const armed=weapons[save.weapon] && !outside;
   const fighting=boss?.active && boss.hp;
-  const pitch=mobileScreen?7:6;
-  const timeWidth=Math.max(42,timer.length*pitch+10);
-  const modeWidth=Math.max(51,difficulty.length*pitch+12);
   let scoreText=activity?activityStatus():points()+" PTS";
   if(!activity && scoreText.length>10) scoreText=String(points());
+  const pitch=mobileScreen && timer.length+difficulty.length+scoreText.length<=20 ? 7 : 6;
+  const timeWidth=Math.max(42,timer.length*pitch+10);
+  const modeWidth=Math.max(51,difficulty.length*pitch+12);
   const scoreWidth=Math.max(63,scoreText.length*pitch+12);
-  const scoreX=492-scoreWidth,modeX=scoreX-modeWidth,timeX=modeX-timeWidth;
+  const stripEnd=mobileScreen?464:474;
+  const scoreX=stripEnd-scoreWidth,modeX=scoreX-modeWidth,timeX=modeX-timeWidth;
   const stageEnd=timeX-(armed?57:0);
   const stageWidth=stageEnd-172;
   const height=mobileScreen?18:16;
@@ -793,22 +794,24 @@ function drawScoreStrip() {
     const large=mobileScreen && text.length*7<=right-left-6;
     label(text,R((left+right)/2),4+Math.floor((height-(large?9:7))/2),large?"compact":1,color);
   }
-  hudPlate(172,4,320,height);
+  hudPlate(172,4,stripEnd-172,height);
   panel(scoreX,4,scoreWidth,height,"#573619",4);
   rect(scoreX+4,4,scoreWidth-8,1,gold);
   for(const x of armed?[stageEnd,timeX,modeX]:[timeX,modeX]) rect(x,7,1,height-6,"#66849a");
   cell(timer,timeX,modeX,cream);
   cell(difficulty,modeX,scoreX,"#99ebff");
-  cell(scoreText,scoreX,492,"#ffdf72");
+  cell(scoreText,scoreX,stripEnd,"#ffdf72");
   if(armed) weaponStatus(stageEnd,timeX,cell,height);
   let title=activity?activityHeading():stageNumber()+" "+m.name.toUpperCase();
   if(fighting) {
     title=boss.name+" "+boss.hp+"/"+boss.maxHP;
     if(title.length*6>stageWidth-6) title=boss.name+" "+boss.hp;
     if(title.length*6>stageWidth-6) title=boss.name;
+    if(title.length*6>stageWidth-6) title=boss.hp+" HP";
   } else if(title.length*6>stageWidth-6) {
     title=activity?activityHeading().replace("   "," "):"STAGE "+stageNumber();
   }
+  if(title.length*6>stageWidth-6) title=activity ? (isPractice()?"BOSS":"LEG "+(activity.legs+1)) : String(stageNumber());
   cell(title,172,stageEnd,fighting?gold:cream);
   if(!outside) {
     const progress=fighting?boss.hp/boss.maxHP:clamp(p.x/(m.end*T),0,1);
@@ -859,6 +862,8 @@ function draw(q) {
   else if (state === "quests") questScreen();
   else if (state === "recovery") recoveryScreen();
   else if (state === "itemDetail") itemDetail();
+  else if (state==="terms" || state==="agreement") termsPage();
+  else if (state==="credits") creditsPage();
   else if (state === "settings") settingsPage();
   else if (state === "keyboard") keyboardPage();
   else if (state === "name") nameScreen();
@@ -889,27 +894,41 @@ function draw(q) {
     rect(0, 0, w, H, ink);
     rect(W - w, 0, w, H, ink);
   }
-  const radius=mobileScreen?19:14;
-  const iconY=state==="play"?15:23;
+  const spacing=mobileScreen?35:30;
+  const soundX=mobileScreen?555:551;
+  const iconY=state==="play"?15:17;
+  const radius=spacing/2;
   function icon(x, fn) {
-    buttons.push({ hit: (q) => Math.abs(q.x - x) < radius && q.y > iconY-radius && q.y < 23+radius, run: fn });
+    buttons.push({ hit: (q) => Math.abs(q.x - x) < radius && q.y > iconY-radius && q.y < iconY+radius, run: fn });
     const hot = buttons.at(-1).hit(pointer);
     const r=state==="play"?11:mobileScreen?16:13;
     panel(x-r, iconY-r, 2*r, 2*r, hot ? "#32869a" : "#173450eb");
     rect(x - 9, iconY+1-r, 18, 1, hot ? cream : "#7ea6b8");
   }
-  icon(551, mute);
+  const fullX=soundX-spacing;
+  if (canFull()) {
+    icon(fullX,()=>fullscreen());
+    // The four corner brackets face inward when already fullscreen.
+    const inset=isFull()?2:7;
+    const length=isFull()?4:-4;
+    for (const dx of [-1,1]) for (const dy of [-1,1]) {
+      const x=fullX+dx*inset, y=iconY+dy*inset;
+      rect(x-1+Math.min(0,dx*length),y-1,6,2,cream);
+      rect(x-1,y-1+Math.min(0,dy*length),2,6,cream);
+    }
+  }
+  icon(soundX, mute);
   sprite(
     ["...w.....", "..ww..w..", "wwww.w.w.", "wwww.w.w.", "wwww.w.w.", "..ww..w..", "...w....."],
-    543,
+    soundX-8,
     iconY-7,
     { w: save.mute ? "#8897a4" : cream },
     2,
   );
-  if (save.mute) for (let i = 0; i < 8; i++) rect(543 + i * 2, iconY+6 - i * 2, 3, 2, "#ff5656");
+  if (save.mute) for (let i = 0; i < 8; i++) rect(soundX-8 + i * 2, iconY+6 - i * 2, 3, 2, "#ff5656");
   if (state === "play") {
     if (touchUI) drawPads();
-    const pauseX=mobileScreen?513:519;
+    const pauseX=canFull()?fullX-spacing:fullX;
     icon(pauseX, () => (state = "pause"));
     rect(pauseX-5, iconY-6, 4, 12, cream);
     rect(pauseX+2, iconY-6, 4, 12, cream);

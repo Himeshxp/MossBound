@@ -160,7 +160,7 @@ function itemSummary(k) {
     extra:n+" HP EACH / "+limits.maxExtra+" HP LIMIT",
     wings:n+" PERCENT SLOWER FALL / "+limits.flaps+" FLAPS PER LANDING / "+limits.lift+" PX/S LIFT",
     feather:n+" PERCENT SLOWER FALL",freeze:"BOSSES MOVE "+limits.bossSlow+" PERCENT SLOWER",
-    cloak:"ENEMIES STOP TRACKING YOU"
+    cloak:"HIDDEN / AUTO FIRE PAUSED"
   })[k];
 }
 function infoCard(k,x,y,w,h,c) {
@@ -222,7 +222,7 @@ function itemDetail() {
       else buyPickup(k);
     },equipped || stored);
   }
-  label("WALLET "+save.wallet,288,66,1,gold);
+  wallet(save.wallet,72,39);
   label("UPGRADE",437,244,1,gold);
   button(cost??"MAX",437,270,126,()=>purchaseRank(i,rank));
   button("BACK",138,270,126,()=>state="shop");

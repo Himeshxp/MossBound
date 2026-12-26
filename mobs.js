@@ -149,7 +149,17 @@ function moveMob(e, d) {
   const dx = p.x - e.x,
     dist = Math.abs(dx),
     kind = e.fly || 0;
-  const close = !effects.cloak && dist < 195 && Math.abs(e.b - p.y) < 65;
+  if (effects.cloak) {
+    // Patrol without facing, diving at or winding up against the hidden player.
+    const goal=e.a+(e.r-10)*Math.sin(e.age*1.26+e.id);
+    e.face=Math.sign(goal-e.x)||e.face;
+    e.x=clamp(e.x+clamp(goal-e.x,-41*d,41*d),e.lo,e.hi);
+    e.y+=clamp(e.b-e.y,-90*d,90*d);
+    e.warn=false;
+    return;
+  }
+  e.alert=Math.max(0,(e.alert||0)-d);
+  const close = dist < 195 && Math.abs(e.b - p.y) < 65;
   const rate = 1 + mode * 0.09 + Math.min(0.25, level * 0.025);
   const patrolSpeed = !e.elite && (m.condition?.coins === false || stats.prestige>=3) ? 1.1 : !e.elite && stats.prestige>=1 ? 1.05 : 1;
   const patrol = (e.r - 10) * Math.sin(e.age * 1.26 * rate * patrolSpeed + e.id);
@@ -157,7 +167,7 @@ function moveMob(e, d) {
   e.warn = false;
   e.y = e.b;
   const above = p.v > 15 && p.y < e.b-e.height-8 && p.y > e.b-e.height-55;
-  if (!effects.cloak && mode && above && dist < 27 && e.age > e.dodgeAt && !e.windup && !e.charge) {
+  if (mode && above && dist < 27 && e.age > e.dodgeAt && !e.windup && !e.charge) {
     e.dodgeAt = e.age + [0,4,2.6,2][mode];
     if (!e.elite && (mode >= 2 || (e.id + Math.floor(e.age)) % 3 === 0)) {
       e.evade = 0.23;
@@ -165,7 +175,7 @@ function moveMob(e, d) {
     }
   }
   let goal = e.a + patrol;
-  const chasing = close && mode && !kind && !above && dist < 70+mode*24;
+  const chasing = close && !kind && !above && (e.alert || (mode && dist < 70+mode*24));
   let pace = e.elite ? 41 : 58 * (chasing || kind === 3 ? 1 : patrolSpeed);
   if (chasing) goal = p.x;
   if (e.evade > 0) {
@@ -228,6 +238,11 @@ function damageEnemy(e, damage, fromAbove = false, armed = false) {
     damage+=3;
     burst(p.x,p.y,"#ff762a",8);
   }
+  if (effects.cloak && damage>0) {
+    delete effects.cloak;
+    for (const foe of mobs) if (!foe.dead && Math.abs(foe.x-p.x)<195) foe.alert=2;
+    notifyPlayer("REVEALED / ENEMIES ALERTED");
+  }
   const hadArmor = armored(e);
   e.flashUntil=time+0.085;
   const dealt=Math.min(damage,e.hp);
@@ -279,7 +294,7 @@ function fightMobs(d, last, held) {
     const oldTop = e.y-e.height, oldX=e.x;
     if (!effects.freeze) moveMob(e, d);
     // A charging enemy must not cross a cornered player during recovery.
-    if (last>oldTop && p.y>e.y-e.height && p.y<e.y+19) {
+    if (!effects.cloak && last>oldTop && p.y>e.y-e.height && p.y<e.y+19) {
       const side=Math.sign(oldX-p.x), reach=Math.min(e.half+5, Math.abs(oldX-p.x));
       if ((e.x-p.x)*side<reach) e.x=p.x+side*reach;
     }
@@ -289,7 +304,7 @@ function fightMobs(d, last, held) {
       p.y = top;
       stomp(held);
       damageEnemy(e, 10, true);
-    } else hurt(false, false, e.elite ? 8 : 0, false, e, true);
+    } else if (!effects.cloak) hurt(false, false, e.elite ? 8 : 0, false, e, true);
     if (state !== "play") return;
   }
 }
