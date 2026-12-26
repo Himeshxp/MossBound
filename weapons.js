@@ -78,7 +78,7 @@ const weapons = [
     ],
   },
   {
-    name:"SWORD",cost: 4000,damage:10,range:48,delay:0.31,speed:0,color:"#a8daff",
+    name:"SWORD",cost: 3000,damage:10,range:48,delay:0.31,speed:0,color:"#a8daff",
     pixels:[
       ".....kk...............",
       ".....kgkkkkkkkkkkkkk..",

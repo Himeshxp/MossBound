@@ -416,7 +416,7 @@ const heroes = {
   7: ["POGO", "HIGHER STOMP", 5000],
   8: ["MOMO", "HIGHER AIR JUMP", 9000],
   9: ["KNIGHT","-2 HIT DAMAGE",11000],
-  10: ["SHADE","12% SLOWER FALL",11000],
+  10: ["SHADE","12% SLOWER FALL",13000],
   11: ["EMBER","+3 STOMP DAMAGE",7000],
 };
 // Hero IDs remain stable across saved runs, outfits and training.

@@ -526,7 +526,7 @@ function simulate() {
   }
   save.upgrades.forEach((_, i) => gearSteps.forEach(() => buy("upgrade", i)));
   weapons.forEach((_, i) => equipWeapon(i));
-  assert.equal(500000 - save.wallet, 218498);
+  assert.equal(500000 - save.wallet, 219498);
   weapons.forEach((w, i) => {
     for(let j=0;j<4;j++){
       const before = weaponValues(i);
@@ -539,7 +539,7 @@ function simulate() {
     }
     assert.equal(fireDelay(i), w.delay / 1.75);
   });
-  assert.equal(500000 - save.wallet, 311498);
+  assert.equal(500000 - save.wallet, 312498);
   save.autoFire = true;
   save.weapon = 2;
   save.mode = 0;
