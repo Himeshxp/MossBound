@@ -909,7 +909,41 @@ function profile() {
   button("EDIT NAME", 140, 267, 138, editName, true);
   button(cloudSave.label,288,267,156,cloudSave.open,cloudSave.active);
   button("BACK", 436, 267, 138, () => (state = "menu"));
-  if (testing && !cloudSave.active) button("RESET DATA", 440, 49, 146, () => (state = "reset"));
+  button("RESET DATA", 440, 49, 146, () => {
+    resetMessage="";
+    state="reset";
+  });
+}
+
+let resetBusy=false, resetMessage="";
+function resetProfileScreen(){
+  const cloud=cloudSave.active;
+  backdrop(cloud?"RESET CLOUD SAVE?":"RESET GUEST DATA?");
+  captionBox(288,76,426,146);
+  label(save.player,288,94,1,gold);
+  label("LOSE COINS   PURCHASES   SCORES AND RUNS",288,122);
+  label(cloud?"NAME AND DEVICE SETTINGS STAY":"LOCAL PROFILE AND SETTINGS ALSO RESET",288,143);
+  label(cloud?"GUEST SAVE STAYS SAFE":"GOOGLE SAVES STAY SAFE",288,167,1,"#9beaff");
+  const waiting=cloud && cloudSave.label!=="SAVED";
+  label(resetBusy?"RESETTING":resetMessage || (waiting?"SYNC YOUR ACCOUNT FIRST":"THIS CANNOT BE UNDONE"),288,199,1,"#ff9999");
+  if(resetBusy) return;
+  button("CANCEL",181,248,170,()=>state="profile",true);
+  if(waiting) return;
+  button("ERASE ALL",395,248,170,async ()=>{
+    if(resetBusy || state!=="reset") return;
+    resetBusy=true;
+    try {
+      if(cloud){
+        await cloudSave.resetProgress();
+        state="profile";
+      } else {
+        localStorage.removeItem("mossbound");
+        location.reload();
+      }
+    } catch {
+      resetMessage=cloud?"RESET UNCONFIRMED   RECONNECT TO CHECK":"COULD NOT CLEAR LOCAL SAVE";
+    } finally { resetBusy=false; }
+  });
 }
 
 function train(i) {

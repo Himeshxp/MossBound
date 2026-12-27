@@ -29,7 +29,7 @@ const config=require("./account-config.js");
   assert.equal((await call("https://example.org","a",{})).status,403);
   const browser=await chromium.launch({channel:"chrome"});
   try{
-    async function login(origin){
+    async function login(origin,guest=false){
       const page=await browser.newPage({viewport:{width:576,height:324}});
       page.setDefaultTimeout(4500);
       page.on("pageerror",err=>console.error(err.message));
@@ -58,6 +58,7 @@ const config=require("./account-config.js");
       }
       await page.mouse.click(437,264);
       await page.waitForFunction(()=>lastScreen==="profile");
+      if(guest) return page;
       await page.mouse.click(288,267);
       await page.locator(".google").click();
       await page.waitForFunction(()=>cloudSave.label==="SAVED");
@@ -77,6 +78,28 @@ const config=require("./account-config.js");
     const prod=await login(config.production);
     assert.equal(await prod.evaluate(()=>save.wallet),0);
     assert.equal((await (await call(config.local,"b",{action:"read"})).json()).save,null);
-    console.log("Account isolation, guest import, purchase sync, restore and stale write checks passed");
+    async function openReset(page){
+      await page.mouse.click(440,49);
+      await page.waitForFunction(()=>lastScreen==="reset");
+    }
+    const guestSave=await second.evaluate(()=>localStorage.mossbound);
+    await openReset(second);
+    await second.mouse.click(181,248);
+    await second.waitForFunction(()=>lastScreen==="profile");
+    assert.equal(rows.get("test-accountsa").data.wallet,985000);
+    await openReset(second);
+    await second.mouse.click(395,248);
+    await second.waitForFunction(()=>lastScreen==="profile");
+    assert.equal(await second.evaluate(()=>localStorage.mossbound),guestSave);
+    const restored=await login(config.local);
+    assert.deepEqual(await restored.evaluate(()=>[save.wallet,save.weapon,save.owned.includes("weapon3")]),[0,null,false]);
+    const guest=await login(config.production,true);
+    const version=rows.get("accountsa").etag;
+    await openReset(guest);
+    await Promise.all([guest.waitForEvent("load"),guest.mouse.click(395,248)]);
+    await guest.waitForFunction(()=>lastScreen==="agreement");
+    assert.equal(await guest.evaluate(()=>localStorage.getItem("mossbound")),null);
+    assert.equal(rows.get("accountsa").etag,version);
+    console.log("Account sync, restore, conflicts, cancellation and isolated cloud and guest resets passed");
   }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

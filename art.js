@@ -869,7 +869,7 @@ function draw(q) {
   else if (state === "name") nameScreen();
   else if (state === "profile") profile();
   else if (testing && state === "debug") debugMenu();
-  else if (testing && state === "reset") resetScreen();
+  else if (state === "reset") resetProfileScreen();
   else if (state === "training") training();
   else if (state === "tune") tune();
   else if (state === "armory") armory();

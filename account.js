@@ -155,6 +155,23 @@ const cloudSave=(()=>{
   document.addEventListener("visibilitychange",()=>{
     if(document.hidden && status==="PENDING") flush();
   });
-  return {open,saveAccount,get active(){return !!session},get visible(){return dialog.open},
+  async function resetProgress(){
+    const s=session;
+    if(!s || s.busy || status!=="SAVED") throw new Error("Sync first");
+    const fresh={player:save.player,open:0};
+    initializeProfile(fresh);
+    for(const k of deviceKeys) if(k in save) fresh[k]=save[k];
+    const data=progressData(fresh);
+    s.busy=true;
+    try {
+      const result=await request(s.token,{action:"write",version:s.version,save:data});
+      s.version=result.version;
+      save=fresh;
+      s.latest=s.saved=JSON.stringify(data);
+      s.lastRaw=JSON.stringify(save);
+      cache(s);
+    } finally { s.busy=false; }
+  }
+  return {open,saveAccount,resetProgress,get active(){return !!session},get visible(){return dialog.open},
     get label(){return session?status:"ACCOUNT"}};
 })();

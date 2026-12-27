@@ -26,6 +26,8 @@ let save = {};
 try {
   save = JSON.parse(localStorage.mossbound || "{}") || {};
 } catch {}
+initializeProfile(save);
+function initializeProfile(save) {
 save.guardianHistory = guardianHistory(save);
 save.wallet ??= 0;
 save.quests = normalizeQuests(save.quests, Date.now());
@@ -70,6 +72,7 @@ if (!heroes[save.hero]) {
 }
 if (save.run?.hero != null && !heroes[save.run.hero]) save.run.hero = 0;
 save.totalKills ??= save.run?.stats?.kills ?? 0;
+}
 if (!save.player) {
   state="agreement";
   const names = ["MOSS", "PINE", "EMBER", "CLOVER", "ACORN", "BIRCH"];
@@ -524,7 +527,7 @@ function action(k) {
       saveRun();
     } else if (state === "pause") state = "play";
     else if (state === "itemDetail") state = "shop";
-    else if (state === "reset") state = "profile";
+    else if (state === "reset") { if (!resetBusy) state = "profile"; }
     else if (["keyboard","layout","debug"].includes(state)) {
       captureKey = dragging = null;
       state = "settings";
