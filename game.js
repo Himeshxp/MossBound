@@ -127,7 +127,9 @@ function notifyPlayer(message) {
 function persist() {
   if (state==="agreement") return;
   try {
-    localStorage.mossbound = JSON.stringify(save);
+    const serialized=JSON.stringify(save);
+    if (typeof cloudSave!=="undefined" && cloudSave.active) cloudSave.saveAccount(serialized);
+    else localStorage.mossbound=serialized;
   } catch {}
 }
 function floorAt(x) {
@@ -704,7 +706,7 @@ function create() {
   });
   window.addEventListener("keydown", (e) => {
     unlock();
-    handleKeys(e);
+    if (!cloudSave.visible) handleKeys(e);
   });
   activeInput(mobileScreen ? "touch" : "keyboard");
   this.input.addPointer(3);
@@ -720,6 +722,7 @@ function create() {
       movePad(dragging.pad,q.x-dragging.dx,q.y-dragging.dy);
   });
   this.input.on("pointerdown", q => {
+    if (cloudSave.visible) return;
     keyboardFocus = false;
     unlock();
     activeInput(q.wasTouch ? "touch" : "keyboard");
@@ -755,6 +758,7 @@ function update(_, ms) {
   let d = Math.min(0.05, ms / 1000);
   t += d;
   if (state==="quests" || state==="menu") refreshQuestDay();
+  if (cloudSave.visible) return;
   readPad();
   updatePads();
   if (state==="play" && impactPause>0) {

@@ -906,9 +906,10 @@ function profile() {
     label(save.recordNames[i] ? save.player : "-", 385, 149 + i * 19, 1, "#bfffe4");
     label(scores[i], 472, 149 + i * 19, 1, gold);
   });
-  button("EDIT NAME", 178, 267, 172, editName, true);
-  button("BACK", 396, 267, 172, () => (state = "menu"));
-  if (testing) button("RESET DATA", 440, 49, 146, () => (state = "reset"));
+  button("EDIT NAME", 140, 267, 138, editName, true);
+  button(cloudSave.label,288,267,156,cloudSave.open,cloudSave.active);
+  button("BACK", 436, 267, 138, () => (state = "menu"));
+  if (testing && !cloudSave.active) button("RESET DATA", 440, 49, 146, () => (state = "reset"));
 }
 
 function train(i) {

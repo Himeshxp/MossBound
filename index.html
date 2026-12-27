@@ -39,11 +39,32 @@
         font: 600 14px monospace;
       }
     }
+    #account {
+      width: min(340px,80vw); max-height: 80dvh; padding: 18px;
+      color:#fff6d8; background:#15233a; border:3px solid #68e4bf;
+      border-radius:12px; text-align:center; font: 15px/1.4 system-ui,sans-serif;
+    }
+    #account::backdrop { background:#091329c9; }
+    #account h2 { margin:0; color:#ffdc64; font:bold 21px monospace; }
+    #account p { overflow-wrap:anywhere; margin:12px 0; }
+    #account button { padding:9px 16px; margin:10px 3px 0; border:0;
+      background:#ffcf50; color:#17253c; border-radius:6px; font:bold 15px monospace; cursor:pointer; }
+    #account .google { width:fit-content; margin:auto; }
   </style>
   <body>
     <div id="safe-area"><div id="playfield"></div></div>
     <div id="rotate">Rotate for a larger play area</div>
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script>
+    <dialog id="account" aria-labelledby="cloud-title">
+      <h2 id="cloud-title">CLOUD SAVE</h2>
+      <p role="status"></p>
+      <div class="google"></div>
+      <button hidden class="retry">RETRY</button>
+      <button hidden class="logout">SIGN OUT</button>
+      <button class="close">BACK</button>
+    </dialog>
+    <script src="account-config.js"></script>
+    <script src="account.js"></script>
     <script src="weapons.js"></script>
     <script src="mobs.js"></script>
     <script src="levels.js"></script>

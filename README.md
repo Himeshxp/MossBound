@@ -11,7 +11,7 @@ npm install
 npm start
 ```
 
-Open `http://127.0.0.1:8080` in a browser.
+Open `http://127.0.0.1:5500` in a browser.
 
 ## Local files
 
@@ -48,3 +48,23 @@ The test suite covers gameplay simulation, stage traversal, shop persistence, we
 - `art.js`, `scenery.js`, and `realms.js` contain original pixel-art rendering
 - `sound_effects/` contains the game audio assets
 - `art/` contains the licensed pixel-art reference and source assets
+
+## Optional Google cloud saves
+
+Use Profile > Account on https://mossbound-beta.netlify.app or http://127.0.0.1:5500.
+Deploy this repository on Netlify before testing either origin. Both use the
+account function on the deployed site. The public Web client ID and exact
+JavaScript origins are in account-config.js. No client secret is required.
+Opening index.html directly supports guest play only.
+
+First sign-in seeds the account from the guest profile. Returning accounts
+load their saved progress. Local tests use a separate Netlify store
+so the debug grant stays out of live saves. Device controls and audio stay
+on the device. Sign out to return to the guest, or sign in again after a
+reload or token expiration. Check Profile for SAVED before switching devices.
+The cloud stores progress under the verified Google subject. Google credentials
+stay in memory. The server isolates accounts and rejects stale writes. It
+does not adjudicate gameplay or prove that coins were earned.
+
+Run npm run test:account for the simulated two-browser check. For the live
+check, use the same Google account on two browsers at the same origin.

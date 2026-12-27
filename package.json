@@ -1,12 +1,16 @@
 {
   "dependencies": {
+    "@netlify/blobs": "^11.1.15",
+    "google-auth-library": "^11.4.1",
     "phaser": "^3.90.0"
   },
   "devDependencies": {
     "playwright-core": "^1.66.1"
   },
   "scripts": {
-    "start": "python -m http.server 8080 --bind 127.0.0.1",
+    "build": "node build.cjs",
+    "start": "python -m http.server 5500 --bind 127.0.0.1",
+    "test:account": "node build.cjs && node check-account.cjs",
     "test:journal": "node check-quests.cjs && node sim.cjs --discovery && node sim.cjs --journal",
     "test:items": "node sim.cjs --items && node check-items.cjs",
     "test": "node sim.cjs && node check.cjs",
