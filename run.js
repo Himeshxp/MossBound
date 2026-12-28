@@ -63,7 +63,6 @@ const points = () =>
 const clockText = () =>
   Math.floor(stats.seconds / 60) + "M " + String(Math.floor(stats.seconds) % 60).padStart(2, "0") + "S";
 // Indexed by run mode. Endless switches underlying difficulties between stages.
-const coinRates = [100,125,160,225,135];
 function earn(n) {
   if (isPractice()) return 0;
   // Keep fractional bonuses across pickups and checkpoints, but score raw coins.
@@ -76,6 +75,7 @@ function earn(n) {
   const paid = n + bonus;
   stats.stagePaid = (stats.stagePaid ?? 0) + paid;
   stats.coins += paid;
+  walletEvent("earn",n,activity?0:runMode(),paid);
   save.wallet += paid;
   return paid;
 }
@@ -227,10 +227,11 @@ function beginDefeat() {
   fx("down");
 }
 function revivePrice() {
-  return [100, 300, 800, 1600, 3200][stats.revives] ?? 6400 * (stats.revives - 4);
+  return reviveCost(stats.revives);
 }
 function revive() {
   if (state !== "revive" || runMode() === 3 || save.wallet < revivePrice()) return;
+  walletEvent("revive",stats.revives);
   save.wallet -= revivePrice();
   stats.revives++;
   restoreAfterDefeat();
@@ -410,23 +411,9 @@ function pulseButton(age, x, y, width, drawButton) {
 const heroPages=()=>Math.ceil(roster.length/3);
 let heroPage = 0;
 // About 2,000 coins per full Easy campaign.
-const heroes = {
-  0: ["PIP", "WIDER COIN REACH", 0],
-  3: ["FINN", "LATE LEDGE JUMP", 3000],
-  4: ["BEA", "QUICK BRAKING", 4000],
-  5: ["RIVET", "5 MORE SHIELD", 6000],
-  6: ["ORBIT", "MAGNET BOOST", 4000],
-  7: ["POGO", "HIGHER STOMP", 5000],
-  8: ["MOMO", "HIGHER AIR JUMP", 9000],
-  9: ["KNIGHT","-2 HIT DAMAGE",11000],
-  10: ["SHADE","12% SLOWER FALL",13000],
-  11: ["EMBER","+3 STOMP DAMAGE",7000],
-};
 // Hero IDs remain stable across saved runs, outfits and training.
 const roster = Object.keys(heroes).map(Number);
 const shopHeroes = [...roster].sort((a,b)=>heroes[a][2]-heroes[b][2]);
-const gearSteps = [1, 2, 4];
-const trainingPrices = [300, 650, 1000];
 // Keep dye IDs stable for old purchases and saved outfits.
 const skins = ["ORIGINAL","GLACIER","HONEY","MIDNIGHT"];
 const skinLevels = [5,10,20];
@@ -643,9 +630,7 @@ function difficulty() {
 function shopPrice(kind, index) {
   if (kind === "hero") return heroes[index][2];
   if (kind !== "upgrade") return;
-  const k=gearKeys[index], step=gearSteps[save.upgrades[index]];
-  if (!step) return undefined;
-  return Math.round(gearCosts[k][1]*step/2);
+  return gearPrice(index,save.upgrades[index]);
 }
 function buy(kind, index) {
   if (kind==="upgrade" && !gearKeys[index]) return;
@@ -659,7 +644,7 @@ function buy(kind, index) {
     fx("hit");
     return;
   }
-  if (!owned) save.wallet -= cost;
+  if (!owned) { walletEvent(kind,index); save.wallet -= cost; }
   if (kind === "upgrade") save.upgrades[index]++;
   else {
     if (!owned) save.owned.push(key);
@@ -899,6 +884,7 @@ function profile() {
   label("CHALLENGE BEST "+save.bestLegs+(save.bestLegs===1?" LEG":" LEGS"),426,228,1,mint);
   button("EDIT NAME", 140, 267, 138, editName, true);
   button(cloudSave.label,288,267,156,cloudSave.open,cloudSave.active);
+  guestDot(359,256);
   button("BACK", 436, 267, 138, () => (state = "menu"));
   button("RESET DATA", 440, 49, 146, () => {
     resetMessage="";
@@ -946,6 +932,7 @@ function train(i) {
     feedback = "NEED " + (cost - save.wallet) + " MORE COINS";
     fx("hit");
   } else {
+    walletEvent("train",id,i);
     save.wallet -= cost;
     ranks[i]++;
     save.training[id] = ranks;

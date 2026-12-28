@@ -248,7 +248,6 @@ const trails={
   rest:["SANCTUARY","+15 HP ON ENTRY","medkit"],
   den:["MONSTER DEN","TOUGH FOES / RARE ITEM","shield"]
 };
-const challengeReward=200;
 function expeditionScreen() {
   backdrop("CHALLENGE MODE");
   captionBox(288,70,274,132,59);
@@ -372,6 +371,7 @@ function settleLeg(cash) {
   if (!cash) return beginLeg();
   trackQuest({type:"bank"});
   activity.banked=activity.pending;
+  walletEvent("bank",activity.pending/challengeReward);
   save.wallet+=activity.pending;
   endActivity(true);
 }

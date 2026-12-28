@@ -1,6 +1,7 @@
 import { getStore } from "@netlify/blobs";
 import { OAuth2Client } from "google-auth-library";
 import config from "../../account-config.js";
+import {settle} from "../../economy-server.mjs";
 
 const google = new OAuth2Client(config.clientId);
 const verify = async token => (await google.verifyIdToken({
@@ -46,15 +47,24 @@ export async function handle(req, authenticate=verify, storeFactory=getStore) {
   const key=user.sub;
   try {
     const store=storeFactory({name:local?"test-accounts":"accounts",consistency:"strong"});
+    const row=await store.getWithMetadata(key,{type:"json"});
     if(body?.action==="read"){
-      const row=await store.getWithMetadata(key,{type:"json"});
+      const profile=row?{...row.data}:null;
+      if(profile) delete profile._ledger;
       return send(200,{id:key,account:user.email||user.name||"Google player",
-        version:row?.etag??null,save:row?.data??null});
+        version:row?.etag??null,save:profile});
     }
-    if(body?.action!=="write" || !validSave(body.save) || (!local && body.save.testGrant)) return send(400);
+    const reset=body?.action==="reset";
+    if((body?.action!=="write" && !reset) || !validSave(body.save) || (!local && body.save.testGrant)) return send(400);
+    if(body.version!==(row?.etag??null)) return send(409);
     const options=body.version===null ? {onlyIfNew:true} : {onlyIfMatch:body.version};
     if(!options.onlyIfNew && (typeof body.version!=="string" || !body.version || body.version==="*")) return send(400);
-    const result=await store.setJSON(key,body.save,options);
+    let next=body.save;
+    if(!local){
+      try { next=settle(row?.data,body.save,body.operations??[],reset); }
+      catch { return send(422); }
+    }
+    const result=await store.setJSON(key,next,options);
     return result.modified ? send(200,{version:result.etag}) : send(409);
   } catch { return send(503); }
 }

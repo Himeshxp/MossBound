@@ -14,7 +14,8 @@ const rewardAds=(()=>{
       (o.name==="daily"?o.day===save.quests.day:o.run===stats);
   }
   function prepare(){
-    if(busy || typeof window.adBreak!=="function") return;
+    // Cloud rewards require provider verification before enabling ads.
+    if((cloudSave.active && location.origin===accountConfig.production) || busy || typeof window.adBreak!=="function") return;
     if(offer && valid(offer)) return;
     const name=placement();
     offer=null;

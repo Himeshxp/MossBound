@@ -12,7 +12,7 @@ const assert=require("node:assert/strict");
     const screen=async name=>page.waitForFunction(s=>typeof lastScreen!=="undefined" && lastScreen===s && buttons.length,name,{timeout:3000});
     await screen("agreement");
     await page.touchscreen.tap(188,268);
-    await page.waitForFunction(()=>agreed && buttons.filter(b=>b.option).length===2);
+    await page.waitForFunction(()=>agreed && buttons.filter(b=>b.option).length===4);
     await page.touchscreen.tap(388,268);
     await screen("menu");
     await page.evaluate(()=>{save.wallet=10000});

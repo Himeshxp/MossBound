@@ -57,14 +57,13 @@ account function on the deployed site. The public Web client ID and exact
 JavaScript origins are in account-config.js. No client secret is required.
 Opening index.html directly supports guest play only.
 
-First sign-in seeds the account from the guest profile. Returning accounts
+Production accounts start fresh and keep guest progress separate. Returning accounts
 load their saved progress. Local tests use a separate Netlify store
 so the debug grant stays out of live saves. Device controls and audio stay
 on the device. Sign out to return to the guest, or sign in again after a
 reload or token expiration. Check Profile for SAVED before switching devices.
 The cloud stores progress under the verified Google subject. Google credentials
-stay in memory. The server isolates accounts and rejects stale writes. It
-does not adjudicate gameplay or prove that coins were earned.
+stay in memory. The server isolates accounts and rejects stale writes. It replays transactions at server prices and limits gameplay credits by server time. Gameplay events are client observations, not a verified simulation.
 
 Run npm run test:account for the simulated two-browser check. For the live
 check, use the same Google account on two browsers at the same origin.

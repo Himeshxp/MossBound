@@ -144,8 +144,6 @@ function journeyStage(index, legacy = false, remix = null) {
  return stage;
 }
 journeys.forEach((_, i) => maps.push(journeyStage(i)));
-// Zero-based stage indices, ordered by difficulty.
-const bossStages = [[12], [2, 12], [2, 5, 8, 12], [2, 5, 8, 10, 12], [2, 5, 8, 11, 12]];
 
 // Upper paths on the bespoke maps leave the required jumps intact.
 const sidePaths = [

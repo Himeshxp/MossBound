@@ -4,6 +4,7 @@ const source = [
   "levels.js",
   "touch.js",
   "settings.js",
+  "economy.js",
   "weapons.js",
   "mobs.js",
   "adventure.js",

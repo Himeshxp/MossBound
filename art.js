@@ -1,4 +1,4 @@
-const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!?/.&i%+:,";
+const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!?/.&i%+:,@";
 const glyphs = [
   "0e11111f111111",
   "1e11111e11111e",
@@ -47,6 +47,7 @@ const glyphs = [
   "0004041f040400",
   "00040400040400",
   "00000000060604",
+  "0e11171517100e",
 ];
 // Precompute the bitmap font so HUD updates do not parse hex per pixel row.
 const fontRows = glyphs.map(glyph =>
@@ -283,6 +284,12 @@ function rewardDot(x,y) {
   disc(x,y,6,gold);
   label("!",x,y-4,1,ink);
 }
+function guestDot(x,y) {
+  if (cloudSave.active) return;
+  disc(x,y,6,ink);
+  disc(x,y,4,gold);
+  rect(x-2,y-2,3,2,cream);
+}
 function homeButton(id,name,x,y,run,colors,side=false,ready=false) {
   const w=side?(mobileScreen?62:54):(mobileScreen?210:204);
   const h=side?(mobileScreen?50:46):(mobileScreen?38:34);
@@ -393,7 +400,9 @@ function menu() {
   wallet();
   panel(407, 226, 60, 18, ink);
   label(heroes[save.hero][0], 437, 232, 1, gold);
-  button(save.player, 437, 264, Math.max(148, save.player.length*12+20), () => (state = "profile"));
+  const profileWidth=Math.max(148, save.player.length*12+20);
+  button(save.player, 437, 264, profileWidth, () => (state = "profile"));
+  guestDot(437+profileWidth/2-7,253);
   panel(392, 284, 90, 17, ink);
   label("PROFILE", 437, 289);
   for (let i = 0; i < (save.reduceMotion ? 0 : save.quality*18); i++)
@@ -882,6 +891,7 @@ function draw(q) {
   else if (state === "itemDetail") itemDetail();
   else if (state==="terms" || state==="agreement") termsPage();
   else if (state==="credits") creditsPage();
+  else if (state==="contact") contactPage();
   else if (state === "settings") settingsPage();
   else if (state === "keyboard") keyboardPage();
   else if (state === "name") nameScreen();

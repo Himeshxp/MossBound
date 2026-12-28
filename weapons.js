@@ -2,7 +2,7 @@
 const weapons = [
   {
     name: "BAT",
-    cost: 2000,
+    cost: weaponPrices[0],
     damage: 6,
     range: 36,
     delay: 0.23,
@@ -18,7 +18,7 @@ const weapons = [
   },
   {
     name: "BOW",
-    cost: 5000,
+    cost: weaponPrices[1],
     damage: 9,
     range: 225,
     delay: 0.4,
@@ -42,7 +42,7 @@ const weapons = [
   },
   {
     name: "PISTOL",
-    cost: 10000,
+    cost: weaponPrices[2],
     damage: 13,
     range: 320,
     delay: 0.3,
@@ -60,7 +60,7 @@ const weapons = [
   },
   {
     name: "SNIPER",
-    cost: 15000,
+    cost: weaponPrices[3],
     damage: 19,
     range: 560,
     delay: 0.62,
@@ -78,7 +78,7 @@ const weapons = [
     ],
   },
   {
-    name:"SWORD",cost: 3000,damage:10,range:48,delay:0.31,speed:0,color:"#a8daff",
+    name:"SWORD",cost: weaponPrices[4],damage:10,range:48,delay:0.31,speed:0,color:"#a8daff",
     pixels:[
       ".....kk...............",
       ".....kgkkkkkkkkkkkkk..",
@@ -90,7 +90,7 @@ const weapons = [
     ]
   },
   {
-    name:"SHOTGUN",cost: 12000,damage:8,pellets:3,range:155,delay:0.66,speed:490,color:"#ffa27b",
+    name:"SHOTGUN",cost: weaponPrices[5],damage:8,pellets:3,range:155,delay:0.66,speed:490,color:"#ffa27b",
     pixels:[
       ".........kk....k....k.",
       ".......kkbbkkkkkkkkkkk",
@@ -134,6 +134,7 @@ function equipWeapon(index) {
       fx("hit");
       return;
     }
+    walletEvent("weapon",index);
     save.wallet -= w.cost;
     save.owned.push(key);
   }
@@ -142,16 +143,6 @@ function equipWeapon(index) {
   feedbackUntil = t + 1.4;
   persist();
   fx(buying ? "purchase" : "select");
-}
-const ratePrices = [260, 452, 680, 972, 1296];
-function tuningPrice(i,stat,rank) {
-  const price=ratePrices[rank];
-  if (!price) return;
-  // Fire rate compounds with damage. Heavy shots and volleys gain 2-3 damage per rank.
-  const premium=stat===0 || (stat===3 && (i===2 || i===3 || weapons[i].pellets));
-  const cost=premium ? price*1.25 : price;
-  const unit=cost>=1000 ? 1000 : 25;
-  return Math.round(cost/unit)*unit;
 }
 let tuning = 0;
 function weaponValues(i, ranks = save.weaponRanks[i], fire = save.fireRanks[i]) {
@@ -189,6 +180,7 @@ function upgradeRate(i, stat = 0) {
     feedback = "NEED " + (cost - save.wallet) + " MORE COINS";
     return fx("hit");
   }
+  walletEvent("tune",i,stat);
   save.wallet -= cost;
   track[slot]++;
   feedback = weapons[i].name + "   UPGRADED";

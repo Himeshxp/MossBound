@@ -79,6 +79,7 @@ function trackQuest(event) {
     event.endless=!!stats.endless;
     event.hardClean=event.clean && !activity && !stats.endless && mode>=2;
   }
+  walletEvent("event",event);
   awardMastery(event.type);
   const previous=save.quests;
   save.quests=applyQuestEvent(previous,event,Date.now());
@@ -97,6 +98,7 @@ function collectQuest(id,y) {
   const result=claimQuest(save.quests,id,Date.now());
   save.quests=result.quests;
   if (!result.coins) return;
+  walletEvent("claim",id);
   save.wallet+=result.coins;
   persist();
   fx("claim");
@@ -218,3 +220,5 @@ function questScreen() {
   }
   button("BACK",157,270,140,()=>state="menu");
 }
+
+if(typeof module!=="undefined") module.exports={normalizeQuests,applyQuestEvent,claimQuest};

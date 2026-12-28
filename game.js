@@ -205,6 +205,8 @@ function start(i, resume = false, carry = false, rank = 0) {
     ? { ...layout, originalSpikes: layout.spikes, spikes: stageSpikes(layout, mode) }
     : runStage(i, stats, mode,activity?.route==="den");
   m.warden = warden;
+  if(!isPractice()) walletEvent("stage",activity?5:runMode(),stats.endless?stats.depth:stats.slot,
+    old?"resume":carry?"next":"start");
   m.condition = endlessCondition(stats);
   // Extend only this encounter. Keep the approach and checkpoint tiles intact.
   if (warden) {
@@ -519,7 +521,7 @@ function action(k) {
   else if (k === "F") fullscreen();
   else if (k === "ESC" || k === "P") {
     if (state==="agreement") return;
-    if (state==="terms" || state==="credits") { state="settings"; return; }
+    if (state==="terms" || state==="credits" || state==="contact") { state="settings"; return; }
     if (journalBack()) return;
     if (state === "between" || state === "recovery" || state === "revive" || waitingForResults()) return;
     if (state === "play") {

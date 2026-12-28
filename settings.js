@@ -179,7 +179,10 @@ function settingsPage() {
     line("MANUAL ATTACKS ARE ALWAYS AVAILABLE",194);
     button("TERMS",304,222,125,()=>{termsIndex=0;state="terms";});
     button("CREDITS",436,222,125,()=>state="credits");
-    if (testing && !activity) option("DEBUG",262,openDebug);
+    if (testing && !activity) {
+      button("CONTACT US",304,262,125,()=>state="contact");
+      button("DEBUG",436,262,125,openDebug);
+    } else option("CONTACT US",262,()=>state="contact");
   } else if (settingsTab === 1) {
     option("KEYBOARD",98,()=>{state="keyboard";messageUntil=0;});
     option("TOUCH LAYOUT",139,openLayout);
@@ -241,7 +244,7 @@ const termsPages=[
     "Opening Account loads the Google sign-in service. If you sign in, Google sends a credential for verification. We use your Google ID to find your save and show your email or name so you can check the account.",
     "Stompwood does not receive your Google password. The game keeps the credential in memory for this session. Your Google email is not part of the stored game profile."],
   ["Cloud saves",
-    "On first sign-in, we copy guest progress to Netlify under your Google ID. Later sign-ins load that save on this or another device. Guest progress stays separate. Device controls, display and audio settings stay local.",
+    "Google profiles start fresh with your nickname. Netlify stores progress and checks transactions under your Google ID. Guest progress stays separate. Device controls, display and audio settings stay local.",
     "Unsynced changes may remain in this browser under your account ID until a successful sync. Wait for SAVED before leaving. A newer save on another device can prevent older changes from syncing."],
   ["Hosting and privacy",
     "Netlify hosts the website and stores cloud saves. The game loads Phaser from jsDelivr. These services, including Google when used, may receive an IP address and browser details to deliver and protect their services.",
@@ -260,7 +263,7 @@ const termsPages=[
     "For an account request, tell the developers what you would like to change. We may need to verify that the save belongs to you before acting. Never share your password or a Google sign-in code."],
   ["Rights and questions",
     "The creators and their licensors retain rights to the game and its assets. Please follow applicable licences when sharing or reusing material. Exceptions provided by law still apply.",
-    "Developer profile: github.com/Himeshxp. For copyright reports, please identify the work, where it appears in Stompwood and your relationship to the rights holder. Keep personal information out of public posts."]
+    "For privacy or copyright questions, open Settings / General / Contact Us. For copyright reports, please identify the work, where it appears in Stompwood and your relationship to the rights holder."]
 ];
 function termsPage() {
   const first=state==="agreement";
@@ -301,6 +304,19 @@ function termsPage() {
     persist();
   },true);
   else label("CONTINUE",388,262,2,"#98a9b6");
+}
+const contactEmails=["himeshkumar562@gmail.com","himeshlearns@gmail.com"];
+function contactPage() {
+  backdrop("CONTACT US");
+  captionBox(288,79,348,150);
+  label("FEEDBACK, BUG REPORTS AND PRIVACY QUESTIONS",288,95,1,gold);
+  label("SELECT AN ADDRESS TO OPEN YOUR EMAIL APP",288,113);
+  contactEmails.forEach((email,i)=>{
+    button(email.toUpperCase(),288,150+i*44,304,()=>{
+      window.location.href="mailto:"+email;
+    });
+  });
+  button("BACK",288,267,152,()=>state="settings");
 }
 function creditsPage() {
   backdrop("CREDITS");

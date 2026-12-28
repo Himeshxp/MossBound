@@ -3,49 +3,9 @@ const tiers = [
   ["COMMON",35,"#c4cbd3"], ["UNCOMMON",30,"#69ec92"], ["RARE",20,"#58baff"],
   ["EPIC",12,"#ce8aff"], ["LEGENDARY",3,"#ffca47"]
 ];
-const items = {
-  medkit: ["MEDKIT",0,0,"HEALS ON CONTACT. LEFT IN PLACE AT FULL HP."],
-  magnet: ["MAGNET",1,3,"PULLS NEARBY COINS TOWARD YOU."],
-  speed: ["SPEED SHOES",1,4,"BOOSTS WALK AND SPRINT SPEED."],
-  jump: ["JUMPY SHOES",1,4,"BOOSTS FULL GROUND JUMP HEIGHT."],
-  feather: ["FEATHER",1,6,"SOFT LANDINGS. VOID STILL HURTS."],
-  shield: ["SHIELD",2,0,"ABSORBS HITS BEFORE HERO SHIELD. SKIPS VOID."],
-  double: ["COIN DOUBLER",2,0,"DOUBLES LOOSE COINS ONLY."],
-  armor: ["ARMOR",2,4,"REDUCES DAMAGE BEFORE SHIELDS."],
-  wings: ["WINGS",3,10,"PRESS JUMP AFTER AIR JUMPS. VOID STILL HURTS."],
-  bomb: ["BOMB",3,0,"BLASTS ORDINARY FOES ON PICKUP. SPARES ELITES AND BOSSES."],
-  extra: ["EXTRA HP",3,0,"RAISES MAX AND CURRENT HP FOR THIS RUN."],
-  cloak: ["INVISIBILITY",3,9,"HIT A FOE TO BREAK STEALTH AND ALERT NEARBY FOES."],
-  freeze: ["TIME FREEZE",4,6,"STOPS FOES AND THEIR SHOTS. CONTACT STILL HURTS."]
-};
 const limits = {speed:9,jump:9,feather:18,wings:45,lift:260,flaps:2,armor:33,double:16,
   bomb:120,extra:11,maxExtra:33,bossSlow:50};
 const exclusions = {3:["medkit","shield","armor","extra"]};
-const gearKeys=["shield","magnet","freeze","medkit","reach","bounty",
-  ...Object.keys(items).filter(k=>!["shield","magnet","freeze","medkit"].includes(k))];
-// About 2,000 coins per 13-stage Easy clear. A reserve buys one use,
-// while a rank improves every future pickup. Doubler must pay for itself.
-const gearCosts = {
-  //        reserve before rounding, upgrade base before half-price scaling
-  medkit: [81,243],
-  magnet: [105,308],
-  speed: [122,356],
-  jump: [130,389],
-  feather: [146,421],
-  shield: [259,729],
-  double: [20,486],
-  armor: [219,616],
-  bomb: [243,648],
-  wings: [340,851],
-  extra: [470,1013],
-  cloak: [292,713],
-  freeze: [567,1134],
-  reach: [null,405],
-  bounty: [null,972]
-};
-function pickupPrice(k) {
-  return Math.round(gearCosts[k][0]/10)*10;
-}
 function thinPickups(list,seed) {
   // Keep saved loot indices and the original tier rolls. Never remove the sole drop.
   const drops=list.filter(o=>o.key && !o.dead);
@@ -156,6 +116,7 @@ function buyPickup(k) {
   if (state!=="itemDetail" || inspected!==k || save.reserved===k || save.storedItems.includes(k) || !Object.hasOwn(items,k)) return;
   const price=pickupPrice(k);
   if (save.wallet<price) return fx("hit");
+  walletEvent("pack",k);
   save.wallet-=price;
   if(save.reserved) save.storedItems.push(save.reserved);
   save.reserved=k;
@@ -171,6 +132,7 @@ function useReserved() {
   if (!k || !eligibleItem(k) || outside || effects[k] && k!=="double" && k!=="extra") return;
   if (k==="bomb" && !mobs.some(e=>bombTarget(e,itemValue(k)))) return;
   if (!activateItem(k,true)) return;
+  walletEvent("use",k);
   delete save.reserved;
   saveRun();
 }

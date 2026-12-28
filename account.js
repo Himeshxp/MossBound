@@ -10,6 +10,9 @@ const cloudSave=(()=>{
   const local=location.origin===accountConfig.local;
   const endpoint=accountConfig.production+"/.netlify/functions/account";
   let session=null, sdk, status="", connecting=false;
+  let signInError="",justConnected=false;
+  const notice=local?"Local testing only. First sign-in copies guest progress.":
+    "New accounts start with 0 coins. Guest purchases and progress stay on this device and won’t transfer.";
   const deviceKeys=["bindings","touchPads","customPads","autoFull","gameSize","showFPS",
     "quality","music","volume","mute","reduceMotion","contrast","termsVersion"];
   function progressData(data) {
@@ -22,9 +25,26 @@ const cloudSave=(()=>{
     logout.disabled=!!session?.busy;
     retry.hidden=!session?.failed || session.conflict;
     googleButton.hidden=connecting || (!!session && !session.expired);
-    paintTitle(session?status:"CLOUD SAVE");
-    if(session) message.textContent=session.account+
-      (session.conflict?" — Newer save detected. Sign out and reconnect to load it.":"")+
+    if(signInError){
+      paintTitle("SIGN-IN FAILED","#ff9091");
+      message.textContent=signInError+(session?"":" "+notice);
+      return;
+    }
+    if(!session){
+      paintTitle(connecting?"SIGNING IN":"CLOUD SAVE");
+      message.textContent=connecting?"Checking your cloud save...":notice;
+      return;
+    }
+    if(justConnected && status==="SAVED"){
+      paintTitle("SIGNED IN","#85ffcf");
+      message.textContent=session.account+" — "+(session.newAccount?"Cloud profile created.":"Cloud progress loaded.");
+      return;
+    }
+    paintTitle(status,session.failed?"#ff9091":gold);
+    message.textContent=session.account+
+      (session.rejected?" — Changes rejected. Sign out and reconnect to restore your cloud save.":
+       session.conflict?" — Newer save detected. Sign out and reconnect to load it.":
+       session.failed&&!session.expired?" — Signed in, but progress hasn’t synced. Please retry.":"")+
       (session.expired?" — Sign in again to sync.":"");
   }
   async function request(token,body){
@@ -36,21 +56,24 @@ const cloudSave=(()=>{
   }
   function cache(s){
     try {
-      if (s.latest===s.saved) { localStorage.removeItem(s.key); return; }
-      localStorage.setItem(s.key,JSON.stringify({version:s.version,data:s.latest})); }
+      if (s.rejected || (s.latest===s.saved && !s.count)) { localStorage.removeItem(s.key); return; }
+      localStorage.setItem(s.key,JSON.stringify({version:s.version,data:s.latest,operations:s.operations.slice(0,s.count)})); }
     catch { /* Cloud saving can still work if device storage is full. */ }
   }
   async function flush(){
     const s=session;
     if(!s || s.busy || s.expired || s.conflict) return;
     clearTimeout(s.timer);
-    const snapshot=s.latest;
+    const snapshot=s.latest, count=s.count;
     s.busy=true;
     s.failed=false;
     status="SAVING";
     show();
     try {
-      const result=await request(s.token,{action:"write",version:s.version,save:JSON.parse(snapshot)});
+      const result=await request(s.token,{action:"write",version:s.version,save:JSON.parse(snapshot),
+        operations:s.operations.slice(0,count)});
+      s.operations.splice(0,count);
+      s.count-=count;
       s.version=result.version;
       s.saved=snapshot;
       cache(s);
@@ -58,11 +81,13 @@ const cloudSave=(()=>{
     } catch(error) {
       s.failed=true;
       s.expired=error.message==="401";
-      s.conflict=error.message==="409";
-      status=s.conflict?"SAVE CONFLICT":"NOT SYNCED";
+      s.rejected=error.message==="422";
+      s.conflict=error.message==="409" || s.rejected;
+      if(s.rejected) cache(s);
+      status=s.rejected?"SAVE REJECTED":s.conflict?"SAVE CONFLICT":"NOT SYNCED";
     } finally {
       s.busy=false;
-      if(!s.failed && s.latest!==snapshot) schedule(s);
+      if(!s.failed && (s.latest!==snapshot || s.count)) schedule(s);
       show();
     }
   }
@@ -71,12 +96,16 @@ const cloudSave=(()=>{
     s.timer=setTimeout(flush,state==="play"?12000:450);
     show();
   }
+  function record(operation){
+    if(session && !local && !session.conflict) session.operations.push(operation);
+  }
   function saveAccount(raw){
     const s=session;
-    if(!s || raw===s.lastRaw) return;
+    if(!s || (raw===s.lastRaw && s.count===s.operations.length)) return;
     s.lastRaw=raw;
     const next=JSON.stringify(progressData(save));
-    if(next===s.latest) return;
+    if(next===s.latest && s.count===s.operations.length) return;
+    s.count=s.operations.length;
     const alreadyWaiting=status==="PENDING";
     s.latest=next;
     cache(s);
@@ -88,9 +117,9 @@ const cloudSave=(()=>{
   async function connect({credential}){
     if(connecting || !dialog.open || (session&&!session.expired)) return;
     connecting=true;
+    signInError="";
     dialog.querySelector(".close").disabled=true;
-    message.textContent="Checking your cloud save...";
-    googleButton.hidden=true;
+    show();
     try {
       const info=await request(credential,{action:"read"});
       if(!dialog.open) return;
@@ -99,26 +128,31 @@ const cloudSave=(()=>{
       let pending;
       try { pending=JSON.parse(localStorage.getItem(key)); } catch {}
       const snapshot=info.save ? JSON.stringify(info.save) : null;
-      const latest=(session?.version===info.version ? session.latest : null) ?? (pending?.version===info.version ? pending.data : null) ??
-        snapshot ?? JSON.stringify(progressData(save));
-      const profile=JSON.parse(latest);
-      if(!local && !snapshot && profile.testGrant){
-        message.textContent="This device has an old debug wallet. Start with a fresh guest profile in another browser to create a regular account. Your local save is unchanged.";
-        return;
+      const resume=session?.version===info.version ? session :
+        pending?.version===info.version && Array.isArray(pending.operations) ? pending : null;
+      const operations=resume?.operations||[];
+      let latest=resume?.latest ?? resume?.data ?? snapshot;
+      if(!latest){
+        const initial=local?save:{player:save.player,open:0,guardianHistory:{defeated:[]}};
+        if(!local) initializeProfile(initial);
+        latest=JSON.stringify(progressData(initial));
       }
+      const profile=JSON.parse(latest);
       if(!profile.player || !Array.isArray(profile.owned)) throw new Error("invalid");
       const device=Object.fromEntries(deviceKeys.filter(k=>k in save).map(k=>[k,save[k]]));
       save={...profile,...device};
       save.quests=normalizeQuests(save.quests,Date.now());
       initJournal(save);
-      session={account:info.account,key,token:credential,latest,version:info.version,saved:snapshot};
+      session={account:info.account,key,token:credential,latest,version:info.version,saved:snapshot,
+        operations,count:operations.length,newAccount:!snapshot};
+      justConnected=true;
       status="SAVED";
       cache(session);
-      if(latest!==snapshot) await flush();
+      if(latest!==snapshot || operations.length) await flush();
       persist();
     } catch(error) {
-      message.textContent=error.message==="different"?"Sign in with the same Google account.":
-        "Could not connect. Check the network and Google configuration, then retry.";
+      signInError=error.message==="different"?"Use the same Google account to reconnect.":
+        "Couldn’t connect. Please try again.";
     } finally {
       connecting=false;
       dialog.querySelector(".close").disabled=false;
@@ -137,8 +171,8 @@ const cloudSave=(()=>{
     try { ctx=canvas.getContext("2d"); draw(); }
     finally { ctx=gameContext; }
   }
-  function paintTitle(text){
-    paint(title,text,160,19,()=>label(text,80,1,"banner",gold));
+  function paintTitle(text,color=gold){
+    paint(title,text,160,19,()=>label(text,80,1,"banner",color));
   }
   const paintButtons=[retry,logout,dialog.querySelector(".close")].map(button=>{
     const name=button.textContent;
@@ -149,6 +183,8 @@ const cloudSave=(()=>{
     return redraw;
   });
   function open(){
+    signInError="";
+    justConnected=false;
     paintButtons.forEach(redraw=>redraw());
     paintTitle("CLOUD SAVE");
     dialog.showModal();
@@ -157,7 +193,6 @@ const cloudSave=(()=>{
       message.textContent="Google sign-in is available on the game website and 127.0.0.1:5500.";
       return;
     }
-    message.textContent="First sign-in copies guest progress. Returning players load their cloud save.";
     show();
     if(sdk) return;
     sdk=document.createElement("script");
@@ -166,7 +201,7 @@ const cloudSave=(()=>{
       google.accounts.id.initialize({client_id:accountConfig.clientId,callback:connect,auto_select:false});
       google.accounts.id.renderButton(googleButton,{theme:"outline",size:"large",text:"signin_with",shape:"pill"});
     };
-    sdk.onerror=()=>{sdk=null;message.textContent="Google sign-in unavailable. Close and try again.";};
+    sdk.onerror=()=>{sdk=null;signInError="Google sign-in unavailable. Close and try again.";show();};
     document.head.append(sdk);
   }
   retry.onclick=flush;
@@ -192,7 +227,7 @@ const cloudSave=(()=>{
     const data=progressData(fresh);
     s.busy=true;
     try {
-      const result=await request(s.token,{action:"write",version:s.version,save:data});
+      const result=await request(s.token,{action:"reset",version:s.version,save:data});
       s.version=result.version;
       save=fresh;
       s.latest=s.saved=JSON.stringify(data);
@@ -200,6 +235,6 @@ const cloudSave=(()=>{
       cache(s);
     } finally { s.busy=false; }
   }
-  return {open,saveAccount,resetProgress,get active(){return !!session},get visible(){return dialog.open},
+  return {open,record,saveAccount,resetProgress,get active(){return !!session},get visible(){return dialog.open},
     get label(){return session?status:"ACCOUNT"}};
 })();
