@@ -172,6 +172,10 @@ function questScreen() {
   wallet(save.wallet-rewardFlights.reduce((n,f)=>n+Math.round(f.amount*(1-f.landed/f.count)),0));
   const periods=["daily","weekly","general"];
   const period=periods[questTab];
+  if(period==="daily"){
+    if(rewardAds.ready("daily")) button("WATCH AD +25",438,49,156,()=>rewardAds.watch("daily"),true);
+    else if(save.dailyAdDay===save.quests.day) label("+25 CLAIMED",438,48,1,gold);
+  }
   const rows=questCatalog.filter(q=>q.period===period)
     .sort((a,b)=>Number(questReady(b))-Number(questReady(a)));
   const pages=Math.ceil(rows.length/3);

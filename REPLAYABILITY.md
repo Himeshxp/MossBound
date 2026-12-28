@@ -1,4 +1,4 @@
-# MossBound replayability implementation guide
+# Stompwood replayability implementation guide
 
 ## Implementation status
 
@@ -40,7 +40,7 @@ Estimates include implementation and testing after prerequisites are complete. A
 
 ## Three prompts to copy
 
-Open the MossBound project in a coding assistant. Use prompt 1 for the smallest task. Use prompt 2 in a fresh chat for each following task, replacing P1 with your chosen ID. Use prompt 3 after each feature or when a test fails. Keep this file in the project so you do not need to paste the code or old conversation.
+Open the Stompwood project in a coding assistant. Use prompt 1 for the smallest task. Use prompt 2 in a fresh chat for each following task, replacing P1 with your chosen ID. Use prompt 3 after each feature or when a test fails. Keep this file in the project so you do not need to paste the code or old conversation.
 
 **1. Start with boss discovery**
 

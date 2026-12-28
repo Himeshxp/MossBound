@@ -175,7 +175,7 @@ function tune() {
     label(rank===5 ? values[j] : values[j]+" TO "+after,292,y-7,2,"#90ffea");
     button(tuningPrice(tuning,j,rank) ?? "MAX",436,y,116,()=>upgradeRate(tuning,j));
   });
-  label(t<feedbackUntil ? feedback : "UPGRADES APPLY TO THIS WEAPON",288,240,2,gold);
+  if(t<feedbackUntil) label(feedback,288,240,2,gold);
   button("BACK",288,278,120,()=>state="armory");
 }
 const fireDelay = i => weapons[i].delay / (1 + 0.15 * save.fireRanks[i]);
@@ -199,7 +199,6 @@ function armory() {
   backdrop("ARMORY");
   button("BACK", 451, 48, 110, () => (state = "shop"));
   wallet(save.wallet,72,39);
-  captionNote("AUTO FIRE IN SETTINGS",288,75,"#bceaff");
   const pages=armoryOrder.length/3;
   for (const dir of [-1,1]) pageArrow(288+dir*222,174,dir,()=>{
     armoryPage=(armoryPage+dir+pages)%pages;

@@ -1,4 +1,4 @@
-const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!?/.&i%+:";
+const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!?/.&i%+:,";
 const glyphs = [
   "0e11111f111111",
   "1e11111e11111e",
@@ -46,6 +46,7 @@ const glyphs = [
   "19190204081313",
   "0004041f040400",
   "00040400040400",
+  "00000000060604",
 ];
 // Precompute the bitmap font so HUD updates do not parse hex per pixel row.
 const fontRows = glyphs.map(glyph =>
@@ -207,6 +208,10 @@ function button(name, x, y, w, run, bright = false, icon = false) {
     const lift = hot && (claim || save.wallet >= name) ? (pointer.isDown ? 1 : -1) : 0;
     return rewardFace(name, x, baseY + lift, w, hot);
   }
+  drawMenuButton(name,x,y,w,bright,icon,hot,hovered && pointer.isDown);
+}
+function drawMenuButton(name,x,y,w,bright,icon,hot,pressed){
+  const baseY=y;
   const isBack = name === "BACK",
     a = x - w / 2;
   const red = isBack || name === "END RUN" || name === "RESET DATA" || name === "ERASE ALL";
@@ -224,7 +229,7 @@ function button(name, x, y, w, run, bright = false, icon = false) {
         ? "#247890"
         : "#305672";
   const shine = red ? "#ff9091" : bright ? "#fff2a9" : "#6393ac";
-  const pressed = hovered && pointer.isDown;
+
   y += pressed ? 2 : hot ? -1 : 0;
   panel(a, baseY - 10, w, 25, red ? "#7d253b" : bright ? "#ab6226" : "#162e49", 5);
   panel(a, y - 12, w, 24, rim, 5);
@@ -357,7 +362,7 @@ function menu() {
     [0, 3, ink],
     [0, 1, (j) => (j < 4 ? cream : j === 4 ? "#ffe594" : "#ffce48")],
   ])
-    label("MOSSBOUND", W / 2, 26 + dy, 4, c, pad);
+    label("STOMPWOOD", W / 2, 26 + dy, 4, c, pad);
   sprite(
     ["......ggg", "ggg..ggg", ".ggggg...", "....g....", "....g...."],
     W / 2 - 12,

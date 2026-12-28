@@ -1,6 +1,6 @@
-# Mossbound
+# Stompwood
 
-Mossbound is a pixel-art side-scrolling adventure platformer built with Phaser and vanilla JavaScript.
+Stompwood is a pixel-art side-scrolling adventure platformer built with Phaser and vanilla JavaScript.
 
 ## Run locally
 
@@ -51,7 +51,7 @@ The test suite covers gameplay simulation, stage traversal, shop persistence, we
 
 ## Optional Google cloud saves
 
-Use Profile > Account on https://mossbound-beta.netlify.app or http://127.0.0.1:5500.
+Use Profile > Account on https://stompwood.netlify.app or http://127.0.0.1:5500.
 Deploy this repository on Netlify before testing either origin. Both use the
 account function on the deployed site. The public Web client ID and exact
 JavaScript origins are in account-config.js. No client secret is required.

@@ -48,8 +48,14 @@ const config=require("./account-config.js");
       });
       await page.goto(origin);
       await page.waitForFunction(()=>typeof lastScreen!=="undefined"&&lastScreen==="agreement");
+      if(guest){
+        await page.mouse.click(501,151);
+        await page.waitForFunction(()=>termsIndex===1);
+        await page.mouse.click(75,151);
+        await page.waitForFunction(()=>termsIndex===0 && !agreed);
+      }
       await page.mouse.click(188,268);
-      await page.waitForFunction(()=>agreed&&buttons.filter(b=>b.option).length===2);
+      await page.waitForFunction(()=>agreed&&buttons.filter(b=>b.option).length===4);
       await page.mouse.click(388,268);
       await page.waitForFunction(()=>lastScreen==="menu");
       // Fresh clones don't include the private debug script.

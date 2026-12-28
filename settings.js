@@ -177,7 +177,7 @@ function settingsPage() {
     } else line("THIS BROWSER USES WINDOWED PLAY",114);
     toggle("autoFire","AUTO FIRE",177);
     line("MANUAL ATTACKS ARE ALWAYS AVAILABLE",194);
-    button("TERMS",304,222,125,()=>state="terms");
+    button("TERMS",304,222,125,()=>{termsIndex=0;state="terms";});
     button("CREDITS",436,222,125,()=>state="credits");
     if (testing && !activity) option("DEBUG",262,openDebug);
   } else if (settingsTab === 1) {
@@ -225,28 +225,69 @@ function settingsPage() {
 }
 
 
-let agreed=false;
+let agreed=false, termsIndex=0;
+// Two short paragraphs per page keep the notice readable at game scale.
+const termsPages=[
+  ["Welcome to Stompwood",
+    "Himesh Kumar and Nishant Kumar develop Stompwood. These terms cover personal play and explain how the game uses your information.",
+    "You can play as a guest. Google sign-in is optional. If you need permission from a parent or guardian to play or use Google sign-in where you live, please review these terms together."],
+  ["Your local save",
+    "Your browser stores your nickname and progress so you can resume play. It also remembers your controls, display and audio settings, plus the version of the terms you accepted.",
+    "Guest progress belongs to this browser on this site. Clearing site data or ending a private session can remove it. Anyone using this browser profile may be able to see or change it."],
+  ["Progress and rewards",
+    "Your save includes coins, purchases, heroes, skins, gear, upgrades, quests, mastery, records and checkpoints. These restore your inventory and determine rewards.",
+    "Run history keeps up to 100 recent results including the date, nickname, hero, skin, mode, stage, points, kills and outcome. The game uses records to show personal bests."],
+  ["Google sign-in",
+    "Opening Account loads the Google sign-in service. If you sign in, Google sends a credential for verification. We use your Google ID to find your save and show your email or name so you can check the account.",
+    "Stompwood does not receive your Google password. The game keeps the credential in memory for this session. Your Google email is not part of the stored game profile."],
+  ["Cloud saves",
+    "On first sign-in, we copy guest progress to Netlify under your Google ID. Later sign-ins load that save on this or another device. Guest progress stays separate. Device controls, display and audio settings stay local.",
+    "Unsynced changes may remain in this browser under your account ID until a successful sync. Wait for SAVED before leaving. A newer save on another device can prevent older changes from syncing."],
+  ["Hosting and privacy",
+    "Netlify hosts the website and stores cloud saves. The game loads Phaser from jsDelivr. These services, including Google when used, may receive an IP address and browser details to deliver and protect their services.",
+    "Providers may process data in other countries and keep service logs under their own policies. The game does not sell your save or use it for targeted ads. No online storage is entirely risk free."],
+  ["Your choices",
+    "View progress and edit your nickname in Profile. Choose a nickname without private details. Sign out on shared devices. Signing out returns to guest play and keeps your cloud progress.",
+    "Guest data remains until reset or cleared from your browser. Reset Data while signed out removes the guest save and settings on this device. This does not erase a Google save."],
+  ["Reset and retention",
+    "Cloud progress has no automatic expiry. Reset Data while signed in replaces progress with a fresh save. Your nickname and Google ID remain linked. This does not delete your Google account.",
+    "Reset cannot be undone. Other browsers may still hold local copies. Reset does not clear provider logs or backups. Clearing site data removes local copies including any changes still waiting to sync."],
+  ["Fair play and updates",
+    "Please play fairly and respect other players and their accounts. Please avoid interfering with the service or altering online balances. Game coins and unlocks are for play and have no cash value.",
+    "Updates may change prices or abilities. Outages may delay access or saving. These terms do not limit rights you have under applicable law. You can review this notice again in Settings / Terms."],
+  ["Your privacy rights",
+    "Depending on where you live, you may have rights to access, correct, receive a copy of or delete your data. You may also be able to object to or restrict its use and contact your local privacy authority.",
+    "For an account request, tell the developers what you would like to change. We may need to verify that the save belongs to you before acting. Never share your password or a Google sign-in code."],
+  ["Rights and questions",
+    "The creators and their licensors retain rights to the game and its assets. Please follow applicable licences when sharing or reusing material. Exceptions provided by law still apply.",
+    "Developer profile: github.com/Himeshxp. For copyright reports, please identify the work, where it appears in Stompwood and your relationship to the rights holder. Keep personal information out of public posts."]
+];
 function termsPage() {
   const first=state==="agreement";
-  backdrop("TERMS & CONDITIONS");
-  captionBox(288,68,436,176);
-  const lines=[
-    "PLAY & PROGRESS",
-    "PLAY FOR PERSONAL USE. DO NOT DISRUPT THE GAME.",
-    "USE A NICKNAME. KEEP PERSONAL DETAILS OUT OF YOUR NAME.",
-    "WE SAVE YOUR NAME / SETTINGS / SCORES / PROGRESS",
-    "AND PURCHASES LOCALLY. GOOGLE SIGN IN ALSO SAVES PROGRESS",
-    "ON NETLIFY UNDER YOUR GOOGLE ID. GUEST SAVES ARE LOCAL ONLY.",
-    "THE GAME LOADS PHASER FROM JSDELIVR WHICH RECEIVES YOUR IP.",
-    "COPYRIGHT & REPORTS",
-    "MOSSBOUND AND THIRD PARTY WORKS BELONG TO THEIR OWNERS.",
-    "DO NOT COPY OR REDISTRIBUTE WITHOUT PERMISSION UNLESS",
-    "THE LICENSE OR LAW ALLOWS IT. REPORT SUSPECTED INFRINGEMENT",
-    "TO THE DEVELOPERS WITH THE WORK AND PROOF OF OWNERSHIP."
-  ];
-  lines.forEach((text,i)=>label(text,288,78+i*14,1,i===0||i===7?gold:cream));
+  backdrop("TERMS & PRIVACY");
+  captionBox(288,67,378,173,31);
+  const [title,...paragraphs]=termsPages[termsIndex];
+  label(title.toUpperCase(),266,78,"compact",gold);
+  label((termsIndex+1)+" / "+termsPages.length,440,79,1,"#86f6d2");
+  let y=108;
+  for(const paragraph of paragraphs){
+    let line="";
+    for(const word of paragraph.toUpperCase().split(" ")){
+      if(line.length+word.length+1>58){
+        label(line,114+(line.length*6-1)/2,y);
+        y+=12;
+        line="";
+      }
+      line+=(line?" ":"")+word;
+    }
+    label(line,114+(line.length*6-1)/2,y);
+    y+=20;
+  }
+  for(const dir of [-1,1]) pageArrow(288+dir*213,151,dir,()=>{
+    termsIndex=(termsIndex+dir+termsPages.length)%termsPages.length;
+  });
   if (!first) return button("BACK",288,268,152,()=>state="settings");
-  button("   I AGREE",188,268,162,()=>{agreed=!agreed;focusIndex=agreed?1:0;},agreed);
+  button("   I AGREE",188,268,162,()=>{agreed=!agreed;focusIndex=agreed?3:2;},agreed);
   panel(126,260,15,15,ink,2);
   rect(128,262,11,11,cream);
   if (agreed) {
@@ -255,7 +296,7 @@ function termsPage() {
   }
   if (agreed) button("CONTINUE",388,268,162,()=>{
     if (!agreed || state!=="agreement") return;
-    save.termsVersion=1;
+    save.termsVersion=2;
     state="menu";
     persist();
   },true);

@@ -153,13 +153,13 @@ const gearNames={reach:"REACH",bounty:"BOUNTY"};
 function itemSummary(k) {
   const n=items[k]?.[2] ? limits[k] : itemValue(k);
   return ({
-    reach:n+" PX", bounty:n+" COINS", medkit:n+" PERCENT OF MAX HP",
-    magnet:magnetRange()+" PX RANGE", shield:n+" POINTS", armor:n+" PERCENT LESS DAMAGE",
-    speed:n+" PERCENT FASTER", jump:n+" PERCENT HIGHER",
+    reach:n+" PX", bounty:n+" COINS", medkit:n+"% OF MAX HP",
+    magnet:magnetRange()+" PX RANGE", shield:n+" POINTS", armor:n+"% LESS DAMAGE",
+    speed:n+"% FASTER", jump:n+"% HIGHER",
     double:"2X VALUE FOR "+n+" COINS", bomb:n+" PX RADIUS",
     extra:n+" HP EACH / "+limits.maxExtra+" HP LIMIT",
-    wings:n+" PERCENT SLOWER FALL / "+limits.flaps+" FLAPS PER LANDING / "+limits.lift+" PX/S LIFT",
-    feather:n+" PERCENT SLOWER FALL",freeze:"BOSSES MOVE "+limits.bossSlow+" PERCENT SLOWER",
+    wings:n+"% SLOWER FALL / "+limits.flaps+" FLAPS",
+    feather:n+"% SLOWER FALL",freeze:"BOSSES MOVE "+limits.bossSlow+"% SLOWER",
     cloak:"HIDDEN / AUTO FIRE PAUSED"
   })[k];
 }
@@ -179,12 +179,11 @@ function gearCard(x,i,rank) {
   const k=gearKeys[i],c=items[k]?itemColor(k):gold;
   infoCard(k,x,108,118,85,c);
   if (items[k]) {
-    itemSprite(k,x,131,2);
-    label(tiers[items[k][1]][0],x,147,1,c);
+    itemSprite(k,x,132,2);
   }
   else pickup(x,138,i-4);
-  label(items[k]?.[0] || gearNames[k],x,159,1,c);
-  label(gearStat(k,rank),x,171);
+  label(items[k]?.[0] || gearNames[k],x,153,1,c);
+  label(gearStat(k,rank),x,168);
   const status=save.reserved===k?"EQUIPPED":save.storedItems.includes(k)?"STORED":"";
   label("LV "+rank+"/3  "+status,x,183,1,status?gold:"#b0d7ec");
 }
@@ -202,7 +201,7 @@ function itemDetail() {
   label(description,288,155);
   label(summary,288,170,summary.length<=37?2:1,c);
   if (def) {
-    const rule=def[2]?itemValue(k)+" SEC / REFRESHES ON PICKUP":
+    const rule=def[2]?"PICKUPS REFRESH TIMER":
       ({shield:"REFILLS TO CAP",double:"ADDS TO REMAINING COINS",extra:"LASTS ALL RUN"})[k] || "INSTANT";
     label(rule,288,198);
   }
@@ -210,10 +209,11 @@ function itemDetail() {
   label("LV "+rank+"/3   "+gearStat(k,rank)+(cost?" TO "+gearStat(k,rank+1):" MAX"),288,211,1,gold);
   if (def) {
     const held=save.reserved, equipped=held===k, stored=save.storedItems.includes(k);
-    const note=equipped ? "EQUIPPED" : stored ? "STORED" : "BUY AND EQUIP";
-    label(note+(held && !equipped?" / STORE "+items[held][0]:"")+
-      (exclusions[3].includes(k)?" / NO HARDCORE":""),288,225);
-    label(k==="double"?"PACK "+reserveDoublerUses()+" COINS":k==="bomb"?"AUTO USE NEAR FOES":k==="medkit"?"AUTO USE WHEN HURT":"AUTO USE IN PLAY",286,244,1,gold);
+    const details=[];
+    if(held && !equipped) details.push("STORES "+items[held][0]);
+    if(exclusions[3].includes(k)) details.push("NO HARDCORE");
+    if(details.length) label(details.join(" / "),288,225);
+    label(k==="double"?"PACK "+reserveDoublerUses()+" COINS":k==="bomb"?"AUTO USE NEAR FOES":k==="medkit"?"AUTO USE WHEN HURT":stored||equipped?"ONE USE":"BUY AND EQUIP",286,244,1,gold);
     const action=equipped?"UNEQUIP":stored?"EQUIP":pickupPrice(k);
     button(action,286,270,132,()=> {
       if (pickupLock?.key===k && t < pickupLock.until) return;

@@ -708,6 +708,7 @@ function create() {
     }
   });
   window.addEventListener("keydown", (e) => {
+    if (rewardAds.busy) return;
     unlock();
     if (!cloudSave.visible) handleKeys(e);
   });
@@ -725,7 +726,7 @@ function create() {
       movePad(dragging.pad,q.x-dragging.dx,q.y-dragging.dy);
   });
   this.input.on("pointerdown", q => {
-    if (cloudSave.visible) return;
+    if (cloudSave.visible || rewardAds.busy) return;
     keyboardFocus = false;
     unlock();
     activeInput(q.wasTouch ? "touch" : "keyboard");
@@ -758,6 +759,7 @@ function update(_, ms) {
     fpsFrames = 0;
     fpsStart = now;
   }
+  if (rewardAds.busy) return;
   let d = Math.min(0.05, ms / 1000);
   t += d;
   if (state==="quests" || state==="menu") refreshQuestDay();
@@ -770,6 +772,7 @@ function update(_, ms) {
     d-=held;
   }
   progress(d);
+  rewardAds.prepare();
   for (let left = d; left > 0 && state === "play"; left -= 1 / 120) step(Math.min(left, 1 / 120));
   if (state === "play" || state === "dying")
     particles = particles.filter((o) => {

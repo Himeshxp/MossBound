@@ -2,6 +2,8 @@
 const cloudSave=(()=>{
   const dialog=document.getElementById("account");
   const message=dialog.querySelector("p");
+  const title=dialog.querySelector("h2");
+
   const googleButton=dialog.querySelector(".google");
   const logout=dialog.querySelector(".logout");
   const retry=dialog.querySelector(".retry");
@@ -20,7 +22,8 @@ const cloudSave=(()=>{
     logout.disabled=!!session?.busy;
     retry.hidden=!session?.failed || session.conflict;
     googleButton.hidden=connecting || (!!session && !session.expired);
-    if(session) message.textContent=session.account+" / "+status+
+    paintTitle(session?status:"CLOUD SAVE");
+    if(session) message.textContent=session.account+
       (session.conflict?" — Newer save detected. Sign out and reconnect to load it.":"")+
       (session.expired?" — Sign in again to sync.":"");
   }
@@ -122,14 +125,39 @@ const cloudSave=(()=>{
       show();
     }
   }
+  // Use the same pixel lettering and button faces as the canvas menus.
+  function paint(element,text,width,height,draw){
+    const canvas=element.querySelector("canvas") || document.createElement("canvas");
+    canvas.width=width;
+    canvas.height=height;
+    canvas.setAttribute("aria-hidden","true");
+    element.setAttribute("aria-label",text);
+    if(!canvas.parentNode) element.replaceChildren(canvas);
+    const gameContext=ctx;
+    try { ctx=canvas.getContext("2d"); draw(); }
+    finally { ctx=gameContext; }
+  }
+  function paintTitle(text){
+    paint(title,text,160,19,()=>label(text,80,1,"banner",gold));
+  }
+  const paintButtons=[retry,logout,dialog.querySelector(".close")].map(button=>{
+    const name=button.textContent;
+    const redraw=()=>paint(button,name,108,32,()=>drawMenuButton(name,54,15,104,
+      button===retry,false,button.matches(":hover,:focus-visible"),button.matches(":active")));
+    for(const event of ["pointerenter","pointerleave","pointerdown","pointerup","focus","blur"])
+      button.addEventListener(event,redraw);
+    return redraw;
+  });
   function open(){
+    paintButtons.forEach(redraw=>redraw());
+    paintTitle("CLOUD SAVE");
     dialog.showModal();
     if(session) return show();
     if(!local && location.origin!==accountConfig.production){
       message.textContent="Google sign-in is available on the game website and 127.0.0.1:5500.";
       return;
     }
-    message.textContent=(local?"Test account only. ":"")+"Your first sign-in copies guest progress to your private save. Returning players load their account. Guest progress stays separate. Sign in again after reloading.";
+    message.textContent="First sign-in copies guest progress. Returning players load their cloud save.";
     show();
     if(sdk) return;
     sdk=document.createElement("script");

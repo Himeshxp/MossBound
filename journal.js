@@ -244,20 +244,18 @@ function activityResult() {
 }
 
 const trails={
-  treasure:["TREASURE TRAIL","15 EXTRA COINS ON CLEAR","double"],
-  rest:["SANCTUARY","HEAL 15 HP ON ENTRY","medkit"],
-  den:["MONSTER DEN","TOUGHER FOES AND A RARE ITEM","shield"]
+  treasure:["TREASURE TRAIL","+15 COINS ON CLEAR","double"],
+  rest:["SANCTUARY","+15 HP ON ENTRY","medkit"],
+  den:["MONSTER DEN","TOUGH FOES / RARE ITEM","shield"]
 };
 const challengeReward=200;
 function expeditionScreen() {
   backdrop("CHALLENGE MODE");
-  captionBox(288,70,274,132,65);
+  captionBox(288,70,274,132,59);
   label("THREE TRAILS AND A BOSS",288,81,2,gold);
-  label("CHOOSE A ROUTE AT EACH FORK",288,104);
-  label("MEDIUM   NO CHECKPOINTS OR REVIVES",288,119,1,"#ffc8df");
-  label("BANK "+challengeReward+" COINS PER LEG",288,145,2,"#85ffcf");
-  label("OR RISK THE BONUS AND CONTINUE",288,167);
-  label("BEST   "+save.bestLegs+(save.bestLegs===1?" LEG":" LEGS"),288,184,1,gold);
+  label("MEDIUM   NO CHECKPOINTS OR REVIVES",288,111,1,"#ffc8df");
+  label(challengeReward+" COINS PER LEG",288,143,2,"#85ffcf");
+  label("BEST   "+save.bestLegs+(save.bestLegs===1?" LEG":" LEGS"),288,176,1,gold);
   button("START",288,226,156,()=>beginActivity("expedition"),true);
   button("BACK",288,270,156,journalBack);
 }
@@ -329,18 +327,17 @@ function challengePopup(title,bank=false) {
 function routeScreen() {
   challengePopup("CHOOSE A TRAIL");
   const a=activity;
-  captionNote("LEG "+(a.legs+1)+"   /   TRAIL "+(a.path.length+1)+" OF 3   /   "+a.pending+" COINS AT RISK",288,75,cream);
+  captionNote("LEG "+(a.legs+1)+"   /   TRAIL "+(a.path.length+1)+"/3"+(a.pending?"   /   "+a.pending+" AT RISK":""),288,75,cream);
   a.options.forEach(option=>{
     const x=193+190*a.options.indexOf(option);
-    const [name,description]=trails[option.key];
+    const [,description]=trails[option.key];
     const bonus=option.bonus;
     captionBox(x,90,182,148,66);
     itemSprite(bonus.icon,x,109,2);
     label(bonus.name,x,126,2,gold);
     label(bonus.text,x,145,1,"#90ffea");
-    label(name,x,162,1,gold);
-    label(description,x,174,1,"#9fe5ff");
-    label(maps[option.map].name.toUpperCase(),x,188);
+    label(description,x,184,1,"#9fe5ff");
+    label(maps[option.map].name.toUpperCase(),x,165,"compact",gold);
     button("ENTER",x,215,148,()=>selectRoute(option));
   });
   button("QUIT",288,260,128,leaveActivity);
@@ -382,9 +379,8 @@ function bankScreen() {
   challengePopup("LEG COMPLETE",true);
   captionBox(288,78,306,126,47);
   label(activity.pending+" BONUS COINS",288,96,2,gold);
-  label("CASH OUT NOW OR PLAY ANOTHER LEG FOR "+challengeReward+" MORE",288,137);
-  label("DEFEAT OR QUITTING LOSES THE UNBANKED BONUS",288,159,1,"#ffa98e");
-  label("YOUR OTHER COINS ARE SAFE",288,182);
+  label("NEXT LEG   +"+challengeReward+" COINS",288,137);
+  label("LOSE OR QUIT AND FORFEIT THE BONUS",288,169,1,"#ffa98e");
   button("CASH OUT",202,228,164,()=>settleLeg(true),true);
   button("CONTINUE",374,228,164,()=>settleLeg(false));
   captionNote("BACK FORFEITS THE BONUS",288,262,cream);

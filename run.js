@@ -151,10 +151,10 @@ function recoveryPool(run) {
   return [
     {key:"hp",icon:"medkit",name:"HEALTH",gain:hp,text:"RESTORE "+hp+" HP"},
     {key:"shield",icon:"shield",name:"HERO SHIELD",gain:shield,text:"RESTORE "+shield+" SH"},
-    {key:"speed",icon:"speed",name:"SPEED SHOES",gain:boonSeconds.speed,text:limits.speed+" PERCENT FASTER / 20S"},
+    {key:"speed",icon:"speed",name:"SPEED SHOES",gain:boonSeconds.speed,text:limits.speed+"% FASTER / 20S"},
     {key:"guard",icon:"shield",name:"BARRIER",gain:25,text:"25 POINTS / UP TO 20S"},
-    {key:"armor",icon:"armor",name:"ARMOR",gain:boonSeconds.armor,text:limits.armor+" PERCENT LESS DMG / 10S"},
-    {key:"double",icon:"double",name:"COIN DOUBLER",gain:15,text:"15 EXTRA DOUBLED COINS"},
+    {key:"armor",icon:"armor",name:"ARMOR",gain:boonSeconds.armor,text:limits.armor+"% LESS DMG / 10S"},
+    {key:"double",icon:"double",name:"COIN DOUBLER",gain:15,text:"2X NEXT 15 COINS"},
   ].filter(o=>o.gain>0);
 }
 function rollRecovery(run) {
@@ -233,6 +233,9 @@ function revive() {
   if (state !== "revive" || runMode() === 3 || save.wallet < revivePrice()) return;
   save.wallet -= revivePrice();
   stats.revives++;
+  restoreAfterDefeat();
+}
+function restoreAfterDefeat() {
   const bossHP = boss?.hp;
   respawn(build.hp, build.shield);
   if (boss) boss.hp = bossHP;
@@ -249,11 +252,11 @@ function revivePrompt() {
   captionBox(288,86,286,44,21);
   label("FULL HP AND SHIELD AT " + (checkpoint ? "CHECKPOINT" : "STAGE START"), 288, 95);
   label(save.wallet + " COINS AVAILABLE", 288, 115, 1, gold);
-  button(revivePrice(), 211, 154, 140, revive);
-  panel(298, 140, 136, 30, "#505966");
-  label("WATCH AD", 366, 147, 2, "#c0c8d1");
-  label("REVIVE " + (stats.revives + 1), 211, 181, 1, gold);
-  label("COMING SOON", 366, 181, 1, "#aabbcf");
+  const ad=rewardAds.ready("revive");
+  button(revivePrice(), ad?211:288, 154, 140, revive);
+  if(ad) button("WATCH AD",366,154,140,()=>rewardAds.watch("revive"),true);
+  label("REVIVE " + (stats.revives + 1), ad?211:288, 181, 1, gold);
+  if(ad) label("FREE REVIVE",366,181,1,gold);
   if (save.wallet < revivePrice()) label("NOT ENOUGH COINS", 288, 202, 1, "#ffa28a");
   button("END RUN", 288, 242, 142, () => {
     if (state === "revive") finish(false);
@@ -594,63 +597,28 @@ function backdrop(title,theme="grove") {
 }
 // These lines explain the mechanics. Level counts and boss locations come from the run schedule.
 const arcadeRules = [
-  [
-    "NO FALLING FIREBALLS",
-    "SPIKES KNOCK YOU BACK",
-    "CHECKPOINTS AND SAVES",
-    "RECOVER HEALTH AND SHIELD EACH LEVEL",
-    "REVIVE WITH COINS"
-  ],
-  [
-    "DODGE FALLING FIREBALLS",
-    "SPIKES RETURN YOU TO YOUR LAST FLAG",
-    "CHECKPOINTS AND SAVES",
-    "ONLY SHIELDS REFILL AFTER LEVELS",
-    "REVIVE WITH COINS"
-  ],
-  [
-    "MORE FALLING FIREBALLS",
-    "SPIKES RETURN YOU TO THE LEVEL START",
-    "NO CHECKPOINTS OR SAVES",
-    "LESS SHIELD RESTORED AFTER LEVELS",
-    "REVIVE WITH COINS"
-  ],
-  [
-    "MORE FIREBALLS AND LESS WARNING",
-    "SPIKES RETURN YOU TO THE LEVEL START",
-    "NO CHECKPOINTS OR SAVES",
-    "NO SHIELD REFILL AFTER LEVELS",
-    "NO REVIVES / DEATH ENDS THE RUN"
-  ],
-  [
-    "REPEAT 1 EASY AND 2 MEDIUM LEVELS",
-    "FALLING FIREBALLS ON MEDIUM LEVELS",
-    "CHECKPOINTS AND SAVES",
-    "PICK A BONUS AFTER EACH BOSS",
-    "REVIVE WITH COINS"
-  ]
+  ["NO FALLING FIREBALLS","SPIKES PUSH YOU BACK","HP AND SHIELD REFILL EACH LEVEL"],
+  ["FALLING FIREBALLS","SPIKES RESET TO LAST FLAG","SHIELD REFILLS EACH LEVEL"],
+  ["MORE FIREBALLS","SPIKES RESET THE LEVEL","PARTIAL SHIELD REFILL"],
+  ["MORE FIREBALLS / LESS WARNING","SPIKES RESET THE LEVEL","NO SHIELD REFILL"],
+  ["1 EASY THEN 2 MEDIUM LEVELS","FIREBALLS ON MEDIUM","BONUS AFTER EACH BOSS"]
 ];
 function difficulty() {
   backdrop("CHOOSE DIFFICULTY");
   const i=save.mode, endless=i===ENDLESS;
-  const bosses=bossStages[i].filter(slot=>slot>=originStage).map(slot=>slot+1);
-  const goal=endless ? "SURVIVE AS LONG AS YOU CAN" :
-    (maps.length-originStage)+" LEVELS / "+bosses.length+(bosses.length===1?" BOSS":" BOSSES");
-  const schedule=endless ? "FIGHT A BOSS EVERY 3 LEVELS" :
-    (bosses.length===1?"BOSS ON LEVEL ":"BOSSES ON LEVELS ")+bosses.join("  ");
+  const bosses=bossStages[i].filter(slot=>slot>=originStage).length;
+  const goal=endless ? "BOSS EVERY 3 LEVELS" :
+    (maps.length-originStage)+" LEVELS / "+bosses+(bosses===1?" BOSS":" BOSSES");
   const x=378;
-  captionBox(x,68,260,184,46);
-  label(goal,x,79,endless?"compact":2,gold);
-  label(schedule,x,99,1,cream);
-  const [danger,spikes,saveRule,recovery,revive]=arcadeRules[i];
-  label("WATCH OUT",x,123,"compact","#ffad91");
-  label(danger,x,140);
-  label(spikes,x,154);
-  rect(x-116,170,232,1,"#704864");
-  label("RECOVERY",x,179,"compact","#85ffcf");
-  label(saveRule,x,196);
-  label(recovery,x,211);
-  label(revive,x,226,1,i===3?"#ffad91":cream);
+  captionBox(x,75,260,164,40);
+  label(goal,x,87,2,gold);
+  const [danger,spikes,recovery]=arcadeRules[i];
+  label(danger,x,129,"compact","#ffbb97");
+  label(spikes,x,148);
+  label(recovery,x,167,1,"#85ffcf");
+  rect(x-110,187,220,1,"#704864");
+  label(i===2||i===3?"NO CHECKPOINTS OR SAVES":"CHECKPOINTS AND SAVES",x,198);
+  label(i===3?"NO REVIVES":"COIN REVIVES",x,217,1,i===3?"#ffad91":cream);
   modes.forEach((name,index)=>{
     const y=90+index*36;
     pulseButton(i===index?t-selectedAt:-1,154,y,166,()=>
@@ -741,14 +709,13 @@ function shop() {
       if (skinReady(i)) rewardDot(x+49,117);
       label(heroes[i][0],x,155,"compact",gold);
       const v=heroStats(i);
-      label(v.hp+" HP  "+v.shield+" SH",x,168,1,"#abefff");
-      label(v.speed+" SPD  "+v.jump+" JMP",x,179,1,"#bbffda");
-      label(heroes[i][1],x,190);
+      label(v.hp+" HP  "+v.shield+" SH",x,171,1,"#abefff");
+      label(heroes[i][1],x,186);
     }
     const shownRank=save.upgrades[i];
     button(price, x, shopPage===0 ? 216 : 214, 108, () => kind==="upgrade" ? purchaseRank(i,shownRank) : buy(kind, i), price === "USE");
   }
-  const skinHint=readyHero!==undefined && !skinReady(save.hero) ? "   /   SWITCH TO "+heroes[readyHero][0]+" TO CLAIM" : "";
+  const skinHint=readyHero!==undefined && !skinReady(save.hero) ? " / "+heroes[readyHero][0]+" TO CLAIM" : "";
   const note=shopPage===2 ? "GEAR   "+(gearPage+1)+"/"+pages :
     shopPage===1 ? heroes[save.hero][0]+"   LV "+masteryLevel(save.hero)+skinHint : "HEROES   "+(heroPage+1)+"/"+heroPages();
   captionNote(t<feedbackUntil?feedback:note,288,249);
@@ -820,7 +787,10 @@ function results() {
   if (waitingForResults()) return;
   button("NEW RUN", 215, 238, 126, () => start(0), true);
   button("SHOP", 361, 238, 126, () => (state = "shop"));
-  button("MENU", 288, 279, 126, () => (state = "menu"));
+  const ad=rewardAds.ready("results");
+  button("MENU", ad||stats.adBonus?191:288, 279, 110, () => (state = "menu"));
+  if(ad) button("WATCH AD +25",354,279,182,()=>rewardAds.watch("results"),true);
+  if(stats.adBonus) label("+25 COINS",354,272,2,gold);
 }
 
 // Names use the same glyphs as the in-game scoreboard.
@@ -876,7 +846,7 @@ function nameScreen() {
   if (Math.floor(t * 2) % 2 === 0) rect(draftName ? 292 + draftName.length * 5 : 193, 161, 2, 18, gold);
   captionBox(288,195,302,38);
   label("UP TO 12 LETTERS  NUMBERS  SPACES OR DASHES", 288, 202);
-  label("YOUR NAME AND SCORES STAY ON THIS DEVICE", 288, 218, 1, "#99dce4");
+  label(cloudSave.active?"YOUR NAME AND SCORES SYNC WITH YOUR ACCOUNT":"YOUR GUEST PROFILE STAYS ON THIS DEVICE", 288, 218, 1, "#99dce4");
   button("SAVE", 209, 260, 132, acceptName, true);
   button("BACK", 367, 260, 132, cancelName);
 }
@@ -884,28 +854,49 @@ function nameScreen() {
 function profile() {
   backdrop("PROFILE");
   wallet(save.wallet,72,39);
-  captionBox(153,76,162,161);
-  hero(153, 160, 3, 1, false, false);
-  label(save.player, 153, 172, 2, gold);
-  drawMasteryBadge(153,86);
-  label(heroes[save.hero][0] + "   " + skins[save.skin], 153, 201);
-  label("STAGE " + (save.open + 1) + " / " + maps.length, 153, 219, 1, "#82e4ff");
-  const scores = modes.map((_, i) => save.records[i] || 0);
-  captionBox(375,76,256,161,60);
-  label("HIGH SCORE", 313, 89);
-  label("MOBS KILLED", 437, 89);
-  label(Math.max(...scores), 313, 109, 2, gold);
-  label(save.totalKills, 437, 109, 2, "#75eaff");
-  modes.forEach((name, i) => {
-    if(i%2) rect(254,144+i*19,242,17,"#35243f");
-    label(name, 287, 149 + i * 19);
-    if (save.prestige[i]>0) {
-      panel(321,146+i*19,21,13,ink,2);
-      label("P"+save.prestige[i],332,149+i*19,1,gold);
-    }
-    label(save.recordNames[i] ? save.player : "-", 385, 149 + i * 19, 1, "#bfffe4");
-    label(scores[i], 472, 149 + i * 19, 1, gold);
+  const id=save.hero, lv=masteryLevel(id), xp=save.mastery[id]%100;
+  const mint="#86f6d2", sky="#9ddfff";
+  captionBox(147,72,158,171);
+  panel(73,77,148,72,"#203954",4);
+  for(let i=0;i<6;i++) star(91+(i%3)*12+(i>2?88:0),96+[11,29,5,25,8,18][i],i%2?mint:gold,0.5);
+  rect(79,142,136,2,"#326976");
+  rect(93,144,108,1,"#62cbaa");
+  hero(147,143,2,1,false,false);
+  if(save.badge) drawMasteryBadge(147,81);
+  else label(cloudSave.active?"CLOUD PROFILE":"GUEST PROFILE",147,82,1,mint);
+  label(save.player,147,158,2,gold);
+  label(heroes[id][0]+" / "+skins[save.skin],147,182);
+  label("LV "+lv+"   "+(lv===30?"MAX LEVEL":xp+" / 100 XP"),147,205,1,mint);
+  rect(87,220,120,5,ink);
+  rect(87,220,Math.round(120*(lv===30?1:xp/100)),5,mint);
+
+  const scores=modes.map((_,i)=>save.records[i]||0);
+  const unlocked=roster.filter(k=>save.owned.includes("hero"+k)).length;
+  const bosses=save.guardianHistory.defeated.length;
+  [["HIGH SCORE",Math.max(...scores),gold],["MOBS KILLED",save.totalKills,mint],
+   ["BOSSES",bosses+"/"+guardians.length,sky]].forEach(([name,value,color],i)=>{
+    const x=277+i*93;
+    captionBox(x,72,88,42);
+    label(name,x,79);
+    label(value,x,93,String(value).length>7?"compact":2,color);
   });
+  captionBox(370,119,274,98);
+  label("ARCADE",270,127,1,sky);
+  label("LAST STAGE",365,127,1,sky);
+  label("BEST PTS",465,127,1,sky);
+  modes.forEach((name,i)=>{
+    const y=143+i*14;
+    if(i%2===0) rect(240,y-3,260,13,"#35243f");
+    label(name,246+(name.length*6-1)/2,y);
+    if(save.prestige[i]>0) label("P"+save.prestige[i],308,y,1,gold);
+    const latest=save.scores.find(entry=>entry.mode===name);
+    label(latest?(latest.won?"CLEAR":latest.stage):"-",365,y,1,mint);
+    label(scores[i],465,y,1,gold);
+  });
+  captionBox(370,221,274,22);
+  label("HEROES "+unlocked+"/"+roster.length,291,228,1,sky);
+  rect(347,226,1,12,"#704864");
+  label("CHALLENGE BEST "+save.bestLegs+(save.bestLegs===1?" LEG":" LEGS"),426,228,1,mint);
   button("EDIT NAME", 140, 267, 138, editName, true);
   button(cloudSave.label,288,267,156,cloudSave.open,cloudSave.active);
   button("BACK", 436, 267, 138, () => (state = "menu"));

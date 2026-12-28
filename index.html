@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <title>Mossbound</title>
+  <title>Stompwood</title>
   <style>
     html,
     body {
@@ -40,28 +40,64 @@
       }
     }
     #account {
-      width: min(340px,80vw); max-height: 80dvh; padding: 18px;
-      color:#fff6d8; background:#15233a; border:3px solid #68e4bf;
-      border-radius:12px; text-align:center; font: 15px/1.4 system-ui,sans-serif;
+      box-sizing:border-box; width:min(404px,94vw); max-height:94dvh; padding:0;
+      color:#fff6d8; background:#10343b; border:3px solid #72ebc6;
+      text-align:center; font:15px/1.4 system-ui,sans-serif;
+      box-shadow:0 0 0 4px #0c1527,0 12px #09152b88; overflow:auto;
     }
-    #account::backdrop { background:#091329c9; }
-    #account h2 { margin:0; color:#ffdc64; font:bold 21px monospace; }
-    #account p { overflow-wrap:anywhere; margin:12px 0; }
-    #account button { padding:9px 16px; margin:10px 3px 0; border:0;
-      background:#ffcf50; color:#17253c; border-radius:6px; font:bold 15px monospace; cursor:pointer; }
-    #account .google { width:fit-content; margin:auto; }
+    #account::backdrop { background:#060e20bf; }
+    #account header { background:linear-gradient(#173254,#24737c); }
+    #account svg { display:block; width:100%; height:auto; }
+    #account h2 { margin:0; }
+    #account h2 canvas { margin:auto; width:min(100%,288px); }
+    #account section { padding:0 18px 14px; min-width:0; }
+    #account p { overflow-wrap:anywhere; margin:10px auto 14px; padding:10px;
+      background:#21152d; border:3px solid #100c1d; box-shadow:4px 0 #100c1d,-4px 0 #100c1d; }
+    #account section > button { margin:12px 2px 0; padding:0; border:none;
+      background:transparent; cursor:pointer; width:min(46%,154px); }
+    #account button canvas { width:100%; touch-action:manipulation; }
+    #account section > button:focus-visible { outline:2px solid #ffdc64; }
+    #account section > button:disabled { opacity:.55; }
+    #account .google { width:fit-content; max-width:100%; margin:auto; }
+    @media (max-height:480px) and (min-width:545px) {
+      #account { width:min(600px,94vw); }
+      #account[open] { display:grid; grid-template-columns:30% 1fr; }
+      #account header { display:grid; align-items:center; background:linear-gradient(#173254,#24737c 49%,#10343b 51%); }
+      #account header { overflow:hidden; }
+      #account svg { transform:scale(2.1); }
+      #account section { padding:14px; }
+      #account p { margin:7px 0; }
+    }
   </style>
   <body>
     <div id="safe-area"><div id="playfield"></div></div>
     <div id="rotate">Rotate for a larger play area</div>
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script>
     <dialog id="account" aria-labelledby="cloud-title">
+      <header aria-hidden="true">
+        <svg viewBox="0 0 200 52" shape-rendering="crispEdges">
+          <defs>
+            <path id="pine" d="M0 0h2v4h2v4h2v4h-2v3h3v4h2v4h-6v6h-4v-6h-6v-4h2v-4h3v-3h-2V8h2V4h2z"/>
+            <path id="spark" d="M0 -3h1v3h3v1h-3v3h-1V1h-3V0h3z"/>
+          </defs>
+          <g fill="#ffea95"><use href="#spark" x="59" y="20"/><use href="#spark" x="138" y="13"/><use href="#spark" x="116" y="7"/></g>
+          <path fill="#358890" d="M0 17h23v6h12v5h14v7h17v4h70v-8h15v-8h21v-5h28v34H0z"/>
+          <g fill="#195464"><use href="#pine" x="19" y="9"/><use href="#pine" x="36" y="18"/><use href="#pine" x="169" y="13"/><use href="#pine" x="185" y="6"/></g>
+          <path fill="#10343b" d="M0 31h23v5h17v4h20v4h21v3h39v-3h18v-5h21v-4h25v-7h16v24H0z"/>
+          <g fill="#10343b"><use href="#pine" x="4" y="13"/><use href="#pine" x="26" y="21"/><use href="#pine" x="161" y="22"/><use href="#pine" x="195" y="9"/></g>
+          <path stroke="#10223b" stroke-width="2" fill="#fff9df" d="M82 34v-4h-4V20h4v-4h7v-5h5V8h12v3h5v6h7v4h4v9h-4v4z"/>
+          <path fill="#9de4ee" d="M79 26h4v3h34v-3h4v3h-4v4H83v-4h-4z"/>
+          <path stroke="#10223b" stroke-width="2" fill="#ffd452" d="M95 40V29h-6v-4h4v-4h4v-4h6v4h4v4h4v4h-6v11z"/>
+        </svg>
+      </header>
+      <section>
       <h2 id="cloud-title">CLOUD SAVE</h2>
       <p role="status"></p>
       <div class="google"></div>
       <button hidden class="retry">RETRY</button>
       <button hidden class="logout">SIGN OUT</button>
       <button class="close">BACK</button>
+      </section>
     </dialog>
     <script src="account-config.js"></script>
     <script src="account.js"></script>
@@ -79,6 +115,7 @@
     <script src="art.js"></script>
     <script src="run.js"></script>
     <script src="quests.js"></script>
+    <script src="rewards.js"></script>
     <script src="items.js"></script>
     <script src="item-art.js"></script>
     <script src="journal.js"></script>
