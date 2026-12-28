@@ -692,6 +692,19 @@ function world() {
   }
   ctx.restore();
   itemOverlay();
+  if (state==="play" && p.hp>0 && p.hp<=build.hp*0.35) {
+    const opacity=0.18+0.22*(1-p.hp/(build.hp*0.35));
+    const step=save.quality?1:3;
+    ctx.save();
+    for(let d=0;d<24;d+=step){
+      ctx.globalAlpha=opacity*(1-d/24)**2;
+      rect(d,d,W-2*d,step,"#ff3048");
+      rect(d,H-d-step,W-2*d,step,"#ff3048");
+      rect(d,d+step,step,H-2*(d+step),"#ff3048");
+      rect(W-d-step,d+step,step,H-2*(d+step),"#ff3048");
+    }
+    ctx.restore();
+  }
   drawStatus();
   if (state==="routes" || state==="bank") return;
   if (boss?.victory > 0) victoryBanner();
