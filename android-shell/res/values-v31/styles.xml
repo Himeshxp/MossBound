@@ -1,0 +1,7 @@
+<resources>
+  <style name="Launch" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+    <item name="android:windowBackground">#103940</item>
+    <item name="android:windowSplashScreenBackground">#103940</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/stompwood</item>
+  </style>
+</resources>

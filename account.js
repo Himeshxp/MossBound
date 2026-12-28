@@ -8,7 +8,7 @@ const cloudSave=(()=>{
   const logout=dialog.querySelector(".logout");
   const retry=dialog.querySelector(".retry");
   const local=location.origin===accountConfig.local;
-  const endpoint=accountConfig.production+"/.netlify/functions/account";
+  const endpoint=accountConfig.production+accountConfig.path;
   let session=null, sdk, status="", connecting=false;
   let signInError="",justConnected=false;
   const notice=local?"Local testing only. First sign-in copies guest progress.":

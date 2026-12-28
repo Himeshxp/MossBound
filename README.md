@@ -51,14 +51,25 @@ The test suite covers gameplay simulation, stage traversal, shop persistence, we
 
 ## Optional Google cloud saves
 
-Use Profile > Account on https://stompwood.netlify.app or http://127.0.0.1:5500.
-Deploy this repository on Netlify before testing either origin. Both use the
-account function on the deployed site. The public Web client ID and exact
-JavaScript origins are in account-config.js. No client secret is required.
-Opening index.html directly supports guest play only.
+Import the game repository into Vercel as Other. vercel.json builds dist and
+/api/account runs on the server. Connect Neon Postgres with DATABASE_URL in the
+production environment. The first connection creates the save table.
+Register the exact production origin with the existing Google web client,
+plus http://127.0.0.1:5500 for local testing. No Google secret is needed.
+The host defaults to stompwood.vercel.app. Vercel's VERCEL_PROJECT_PRODUCTION_URL
+overrides it at build time and in the function. If different, also change the
+local fallback in account-config.js and the offline help in android-shell/assets.cjs.
+
+Before opening sign-in to players, stop writes on the old site. From a trusted
+local shell set NETLIFY_SITE_ID, NETLIFY_AUTH_TOKEN and DATABASE_URL temporarily
+and run node server/import-saves.mjs. It copies production saves including
+wallet history and verifies every copy. Check the counts and reconcile any
+conflicts before switching traffic. Keep the old store for rollback. Never commit
+these credentials. Guest browser saves stay at the old origin. Switch the
+guide link only after verifying the production URL.
 
 Production accounts start fresh and keep guest progress separate. Returning accounts
-load their saved progress. Local tests use a separate Netlify store
+load their saved progress. Local tests use a separate database namespace
 so the debug grant stays out of live saves. Device controls and audio stay
 on the device. Sign out to return to the guest, or sign in again after a
 reload or token expiration. Check Profile for SAVED before switching devices.

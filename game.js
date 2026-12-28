@@ -671,6 +671,7 @@ function readPad() {
   pad = next;
 }
 function create() {
+  this.game.events.once("postrender",()=>document.getElementById("launch")?.remove());
   tex = this.textures.createCanvas("screen", W, H);
   ctx = tex.context;
   ctx.imageSmoothingEnabled = false;

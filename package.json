@@ -1,6 +1,7 @@
 {
   "name": "stompwood",
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "@netlify/blobs": "^11.1.15",
     "google-auth-library": "^11.4.1",
     "phaser": "^3.90.0"

@@ -93,12 +93,19 @@ function liveKeys() {
   return result;
 }
 
-const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
-const canFull = () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+const phoneDisplay = globalThis.StompwoodDisplay;
+let phoneFull = phoneDisplay?.isFullscreen();
+const isFull = () => phoneDisplay ? phoneFull : !!(document.fullscreenElement || document.webkitFullscreenElement);
+const canFull = () => !!(phoneDisplay || document.fullscreenEnabled || document.webkitFullscreenEnabled);
 let requesting = false, pendingFull = false, manualFull = false;
 async function fullscreen(auto = false, released = false) {
   if (requesting || (auto && (!save.autoFull || isFull()))) return;
   if (!canFull()) return settingNote("FULLSCREEN UNAVAILABLE IN THIS BROWSER");
+  if (phoneDisplay) {
+    phoneFull = !phoneFull;
+    phoneDisplay.setFullscreen(phoneFull);
+    return;
+  }
   if (!released && !auto && !isFull() && touchUI && !navigator.userActivation?.isActive) {
     manualFull = true;
     return;
@@ -110,6 +117,9 @@ async function fullscreen(auto = false, released = false) {
       await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
     } else {
       await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+      if (mobileScreen) {
+        try { await screen.orientation?.lock?.("landscape"); } catch { /* Rotation may be user-controlled. */ }
+      }
     }
   } catch {
     settingNote("FULLSCREEN BLOCKED BY BROWSER");
@@ -244,10 +254,10 @@ const termsPages=[
     "Opening Account loads the Google sign-in service. If you sign in, Google sends a credential for verification. We use your Google ID to find your save and show your email or name so you can check the account.",
     "Stompwood does not receive your Google password. The game keeps the credential in memory for this session. Your Google email is not part of the stored game profile."],
   ["Cloud saves",
-    "Google profiles start fresh with your nickname. Netlify stores progress and checks transactions under your Google ID. Guest progress stays separate. Device controls, display and audio settings stay local.",
+    "Google profiles start fresh with your nickname. Our server checks transactions and stores progress under your Google ID. Guest progress stays separate. Device controls, display and audio settings stay local.",
     "Unsynced changes may remain in this browser under your account ID until a successful sync. Wait for SAVED before leaving. A newer save on another device can prevent older changes from syncing."],
   ["Hosting and privacy",
-    "Netlify hosts the website and stores cloud saves. The game loads Phaser from jsDelivr. These services, including Google when used, may receive an IP address and browser details to deliver and protect their services.",
+    "Vercel hosts the website and Neon stores cloud saves. The game loads Phaser from jsDelivr. These services, including Google when used, may receive an IP address and browser details to deliver and protect their services.",
     "Providers may process data in other countries and keep service logs under their own policies. The game does not sell your save or use it for targeted ads. No online storage is entirely risk free."],
   ["Your choices",
     "View progress and edit your nickname in Profile. Choose a nickname without private details. Sign out on shared devices. Signing out returns to guest play and keeps your cloud progress.",

@@ -21,3 +21,8 @@ test-results/
 
 /debug.local.js
 /dist/
+
+/.local-android/
+/guide/
+.vercel/
+.env*

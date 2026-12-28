@@ -5,7 +5,7 @@ const {chromium}=require("playwright-core");
 const config=require("./account-config.js");
 
 (async()=>{
-  const {handle}=await import("./netlify/functions/account.mjs");
+  const {handle}=await import("./server/account.mjs");
   const rows=new Map();
   const storage=({name})=>({
     getWithMetadata:key=>rows.get(name+key),
@@ -18,7 +18,7 @@ const config=require("./account-config.js");
     }
   });
   async function call(origin,token,body){
-    return handle(new Request(config.production+"/.netlify/functions/account",{
+    return handle(new Request(config.production+"/api/account",{
       method:"POST",headers:{origin,authorization:"Bearer "+token},body:JSON.stringify(body)
     }),async t=>{
       if(t==="bad") throw Error();
@@ -38,7 +38,7 @@ const config=require("./account-config.js");
         if(url.pathname.endsWith("/phaser.min.js"))return route.fulfill({path:"node_modules/phaser/dist/phaser.min.js",contentType:"text/javascript"});
         if(url.hostname==="accounts.google.com")return route.fulfill({contentType:"text/javascript",body:
           'window.google={accounts:{id:{initialize(o){this.options=o},renderButton(el){el.textContent="Mock Google";el.onclick=()=>this.options.callback({credential:"a"})},disableAutoSelect(){}}}}'});
-        if(url.pathname==="/.netlify/functions/account"){
+        if(url.pathname==="/api/account"){
           const token=failFirst?"bad":req.headers().authorization.split(" ")[1];
           failFirst=false;
           const r=await call(origin,token,req.postDataJSON());
