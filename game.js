@@ -795,7 +795,9 @@ function update(_, ms) {
   }
   if (this.gameSize !== save.gameSize) {
     this.gameSize = save.gameSize;
-    this.scale.parent.style.inset = (100 - save.gameSize) / 2 + "%";
+    const fill = save.gameSize === "full";
+    this.scale.parent.classList.toggle("keep-aspect", !!phoneDisplay && !fill);
+    this.scale.parent.style.inset = fill ? "0" : (100 - save.gameSize) / 2 + "%";
     this.scale.getParentBounds();
     this.scale.refresh();
   }

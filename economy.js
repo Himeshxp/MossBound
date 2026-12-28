@@ -47,15 +47,15 @@ const coinRates = [100,125,160,225,135];
 
 const heroes = {
   0: ["PIP", "WIDER COIN REACH", 0],
-  3: ["FINN", "LATE LEDGE JUMP", 3000],
-  4: ["BEA", "QUICK BRAKING", 4000],
-  5: ["RIVET", "5 MORE SHIELD", 6000],
-  6: ["ORBIT", "MAGNET BOOST", 4000],
-  7: ["POGO", "HIGHER STOMP", 5000],
-  8: ["MOMO", "HIGHER AIR JUMP", 9000],
-  9: ["KNIGHT","-2 HIT DAMAGE",11000],
-  10: ["SHADE","12% SLOWER FALL",13000],
-  11: ["EMBER","+3 STOMP DAMAGE",7000],
+  3: ["FINN", "LATE LEDGE JUMP", 2750],
+  4: ["BEA", "QUICK BRAKING", 3750],
+  5: ["RIVET", "5 MORE SHIELD", 5500],
+  6: ["ORBIT", "MAGNET BOOST", 3750],
+  7: ["POGO", "HIGHER STOMP", 4500],
+  8: ["MOMO", "HIGHER AIR JUMP", 8000],
+  9: ["KNIGHT","-2 HIT DAMAGE",10000],
+  10: ["SHADE","12% SLOWER FALL",12000],
+  11: ["EMBER","+3 STOMP DAMAGE",6500],
 };
 
 const gearSteps = [1, 2, 4];
@@ -78,7 +78,10 @@ const challengeReward=200;
 
 function gearPrice(index,rank){
   const step=gearSteps[rank];
-  if(step) return Math.round(gearCosts[gearKeys[index]][1]*step/2);
+  if(step) {
+    const price=Math.round(gearCosts[gearKeys[index]][1]*step/2);
+    return 50*Math.round(price/50);
+  }
 }
 function reviveCost(rank){
   return [100,300,800,1600,3200][rank] ?? 6400*(rank-4);

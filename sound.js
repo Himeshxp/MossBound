@@ -1,5 +1,20 @@
 const samples = {};
 for (const [id, path] of Object.entries(soundFiles)) {
+  if (id==="level" && globalThis.StompwoodDisplay) {
+    // The APK asset stream can't serve media byte ranges. Give WebView a
+    // seekable local URL and let the mixer start it once it's ready.
+    fetch(path).then(async response=>{
+      if(!response.ok) throw Error("Level audio unavailable");
+      const blob=await response.blob();
+      if(!blob.size) throw Error("Empty level audio");
+      return URL.createObjectURL(blob);
+    }).catch(()=>path).then(src=>{
+      const track=new Audio(src);
+      track.preload="auto";
+      samples.level=track;
+    });
+    continue;
+  }
   samples[id] = new Audio(path);
   samples[id].preload = "auto";
 }
@@ -26,6 +41,7 @@ function syncVolume() {
 let blockedTrack;
 function unlock() {
   if (blockedTrack) { mix[blockedTrack]=0; blockedTrack=null; }
+  if (globalThis.StompwoodDisplay && samples.level?.paused && mix.level) mix.level=0;
   if (!ac) {
     ac = new AudioContext();
     syncVolume();
@@ -170,6 +186,7 @@ function music(d) {
     const previous=mix[id];
     mix[id]=active ? Math.min(1,previous+d*2.5) : Math.max(0,previous-d*4);
     if (active && !previous) {
+      track.muted=false;
       track.loop=true;
       track.volume=0;
       track.play().catch(error=>{

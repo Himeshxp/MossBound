@@ -41,7 +41,7 @@
     /* Fill landscape phones without cropping the HUD. Phaser maps touch
        coordinates from the rendered canvas bounds on each resize. */
     @media (pointer: coarse) and (min-aspect-ratio: 8/5) and (max-aspect-ratio: 5/2) {
-      #playfield canvas {
+      #playfield:not(.keep-aspect) canvas {
         width:100% !important; height:100% !important; margin:0 !important;
       }
     }

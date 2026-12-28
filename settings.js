@@ -166,6 +166,7 @@ function keyboardPage() {
 }
 
 const gameSizes=mobileScreen ? [60,70,80,85,90,95,100] : [60,70,80,90,100];
+if (phoneDisplay) gameSizes.push("full");
 function settingsPage() {
   backdrop("SETTINGS");
   captionBox(370,65,282,223);
@@ -211,7 +212,7 @@ function settingsPage() {
     });
     const canvas=document.querySelector("#playfield canvas");
     label(canvas.clientWidth+"X"+canvas.clientHeight,370,196,2);
-    line(save.gameSize===100?"FIT SCREEN":save.gameSize+" PERCENT OF SCREEN",218);
+    line(save.gameSize==="full"?"FULL SCREEN":save.gameSize===100?"FIT SCREEN":save.gameSize+" PERCENT OF SCREEN",218);
     toggle("showFPS","SHOW FPS",254);
   } else if (settingsTab === 3) {
     for (const [key,name,y] of [["volume","SOUND EFFECTS",126],["music","MUSIC",193]]) {

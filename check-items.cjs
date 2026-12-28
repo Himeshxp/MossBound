@@ -67,7 +67,7 @@ const assert=require("node:assert/strict");
     await page.mouse.dblclick(151,214);
     await page.waitForTimeout(100);
     assert.equal(await page.evaluate(()=>save.upgrades[0]),1);
-    assert.equal(await page.evaluate(()=>save.wallet),wallet-365);
+    assert.equal(await page.evaluate(()=>save.wallet),wallet-350);
     for(let i=0;i<5;i++) {
       assert.equal(await page.evaluate(()=>gearPage),i);
       await page.touchscreen.tap(510,177);
@@ -76,10 +76,10 @@ const assert=require("node:assert/strict");
     await page.touchscreen.tap(151,144);
     await screen("itemDetail");
     await page.mouse.dblclick(287,270);
-    assert.deepEqual(await page.evaluate(()=>[save.wallet,save.reserved]),[wallet-625,"shield"]);
+    assert.deepEqual(await page.evaluate(()=>[save.wallet,save.reserved]),[wallet-610,"shield"]);
     await page.reload();
     await screen("menu");
-    assert.deepEqual(await page.evaluate(()=>[save.upgrades[0],save.reserved,save.wallet]),[1,"shield",wallet-625]);
+    assert.deepEqual(await page.evaluate(()=>[save.upgrades[0],save.reserved,save.wallet]),[1,"shield",wallet-610]);
     if(shopOnly) {
       // A second purchase stows the first. Switching and removing are free.
       await page.touchscreen.tap(44,80);
@@ -92,7 +92,7 @@ const assert=require("node:assert/strict");
       await page.touchscreen.tap(151,144);
       await screen("itemDetail");
       await page.mouse.dblclick(286,270);
-      assert.deepEqual(await page.evaluate(()=>[save.reserved,save.storedItems,save.wallet]),["medkit",["shield"],wallet-705]);
+      assert.deepEqual(await page.evaluate(()=>[save.reserved,save.storedItems,save.wallet]),["medkit",["shield"],wallet-690]);
       await page.waitForTimeout(360);
       await page.touchscreen.tap(286,270);
       assert(await page.evaluate(()=>!save.reserved && save.storedItems.includes("medkit")));
@@ -107,7 +107,7 @@ const assert=require("node:assert/strict");
       await page.touchscreen.tap(286,270);
       await page.reload();
       await screen("menu");
-      assert.deepEqual(await page.evaluate(()=>[save.reserved,save.storedItems,save.wallet]),["shield",["medkit"],wallet-705]);
+      assert.deepEqual(await page.evaluate(()=>[save.reserved,save.storedItems,save.wallet]),["shield",["medkit"],wallet-690]);
       await page.evaluate(()=>{
         const saved=JSON.parse(localStorage.mossbound);
         delete saved.storedItems;

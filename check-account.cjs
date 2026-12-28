@@ -135,7 +135,7 @@ const config=require("./account-config.js");
     bought.training[3]=[1,0,0,0];
     bought.fireRanks[0]=1;
     bought.upgrades[0]=1;
-    bought.wallet-=3000+2000+300+325+365;
+    bought.wallet-=2750+2000+300+325+350;
     const order=[["hero",3],["weapon",0],["train",3,0],["tune",0,0],["upgrade",0]];
     assert.equal((await write({...bought,wallet:25000},order,"3")).status,422);
     assert.equal((await write(bought,order,"3")).status,200);

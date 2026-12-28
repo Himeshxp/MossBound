@@ -60,13 +60,8 @@ The host defaults to stompwood.vercel.app. Vercel's VERCEL_PROJECT_PRODUCTION_UR
 overrides it at build time and in the function. If different, also change the
 local fallback in account-config.js and the offline help in android-shell/assets.cjs.
 
-Before opening sign-in to players, stop writes on the old site. From a trusted
-local shell set NETLIFY_SITE_ID, NETLIFY_AUTH_TOKEN and DATABASE_URL temporarily
-and run node server/import-saves.mjs. It copies production saves including
-wallet history and verifies every copy. Check the counts and reconcile any
-conflicts before switching traffic. Keep the old store for rollback. Never commit
-these credentials. Guest browser saves stay at the old origin. Switch the
-guide link only after verifying the production URL.
+Verify existing cloud profiles before retiring any earlier deployment.
+Guest browser saves stay at the original website address.
 
 Production accounts start fresh and keep guest progress separate. Returning accounts
 load their saved progress. Local tests use a separate database namespace
