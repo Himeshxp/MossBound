@@ -229,7 +229,7 @@ let agreed=false, termsIndex=0;
 // Two short paragraphs per page keep the notice readable at game scale.
 const termsPages=[
   ["Welcome to Stompwood",
-    "Himesh Kumar and Nishant Kumar develop Stompwood. These terms cover personal play and explain how the game uses your information.",
+    "These terms explain the rules for playing Stompwood, how the game saves your progress and how we use your information.",
     "You can play as a guest. Google sign-in is optional. If you need permission from a parent or guardian to play or use Google sign-in where you live, please review these terms together."],
   ["Your local save",
     "Your browser stores your nickname and progress so you can resume play. It also remembers your controls, display and audio settings, plus the version of the terms you accepted.",
