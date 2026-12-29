@@ -15,6 +15,9 @@ function buildGame(target,android=false){
       const origin=new URL("https://"+process.env.VERCEL_PROJECT_PRODUCTION_URL).origin;
       code=code.replace("https://stompwood.vercel.app",origin);
     }
+    if(!android && file==="settings.js"){
+      code=code.replace("Vercel hosts the website and Neon stores cloud saves.", "Vercel hosts the site and counts visits with Web Analytics. Neon stores cloud saves.");
+    }
     if(android && file==="settings.js"){
       code=code.replace("Opening Account loads the Google sign-in service.", "Sign in with Google opens the Android account picker.")
         .replace("Vercel hosts the website and Neon stores cloud saves. The game loads Phaser from jsDelivr.", "Guest play works offline. Cloud saves use Vercel and Neon.");
@@ -27,7 +30,12 @@ function buildGame(target,android=false){
   });
   const name="stompwood-"+createHash("sha256").update(code).digest("hex").slice(0,12)+".js";
   let first=true;
-  const html=template.replace(tag,()=>{
+  const analytics=android ? "" : `
+  <script>
+    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  </script>
+  <script defer src="/_vercel/insights/script.js"></script>`;
+  const html=template.replace("</title>","</title>"+analytics).replace(tag,()=>{
     if(!first) return "";
     first=false;
     return '<script src="'+name+'"></script>';
