@@ -862,7 +862,7 @@ function drawStatus() {
     rect(22,y+1,fill,1,"#ffffff88");
     label(value+"/"+max,82,y);
   }
-  if (canAirJump() && p.air) star(105,23,"#8fffff",0.75);
+  if (p.air) star(105,23,"#8fffff",0.75);
   hudPlate(112,4,56,22);
   const age=t-coinPulse;
   if (itemMotion() && age>=0 && age<0.21) itemRing(121,10,5+25*age,gold,1);

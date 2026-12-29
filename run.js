@@ -729,7 +729,7 @@ function results() {
     menuFrame(113,103,350,112,"dawn");
     captionBox(288,114,324,82);
     label("STAGE " + stageNumber() + " CLEAR", 288, 120, 2, gold);
-    label(stageNumber() === 1 ? "DOUBLE JUMP UNLOCKED" : (stats.stagePaid ?? score) + " COINS   " + shards + "/3 GEMS", 288, 149);
+    label((stats.stagePaid ?? score) + " COINS   " + shards + "/3 GEMS", 288, 149);
     label("NEXT   " + maps[nextMap()].name.toUpperCase(), 288, 177, 2, cream);
     rect(134, 201, 308 * Math.min(1, elapsed / 1.65), 3, gold);
     return;

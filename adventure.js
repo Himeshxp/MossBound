@@ -64,7 +64,7 @@ function stomp(held) {
   p.v = held ? (save.hero === 7 ? -428 : -380) : -255;
   p.grace = 0;
   p.ground = null;
-  p.air = canAirJump();
+  p.air = true;
   fx("stomp");
 }
 function shoot(x, y, v, kind, source = null) {

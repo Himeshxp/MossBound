@@ -252,9 +252,6 @@ function start(i, resume = false, carry = false, rank = 0) {
   else if (!stats.endless) save.level = i;
   saveRun();
 }
-function canAirJump() {
-  return save.open > 0 || (stats.endless && stats.depth > 1);
-}
 function respawn(hp, shield, recovery=false) {
   if (recovery) projectiles=[];
   else resetWeapon();
@@ -277,7 +274,7 @@ function respawn(hp, shield, recovery=false) {
     contactUntil: new WeakMap(),
     shield: Math.min(shield, build.shield),
     flapsUsed: 0,
-    air: canAirJump(),
+    air: true,
     stun: 0,
     spring: 0,
   };
@@ -465,7 +462,7 @@ function step(d) {
         p.v = 0;
         p.grace = (save.hero === 3 ? 0.19 : 0.115) + [0.06, 0.025, 0, 0][mode];
         p.flapsUsed = 0;
-        p.air = canAirJump();
+        p.air = true;
         p.spring = 0;
       } else if (!b.thin && last - 21 >= b.y + b.h && p.y - 21 < b.y + b.h) {
         p.y = b.y + b.h + 21;
