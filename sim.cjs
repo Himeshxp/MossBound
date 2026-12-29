@@ -32,6 +32,31 @@ test(
 );
 
 function testDiscovery() {
+  for (const [index,weapon] of weapons.entries()) {
+    save.weapon=index;
+    start(0);
+    stats.vaultStages=[stats.slot];
+    p.x=m.chest[0]*T;
+    p.y=m.chest[1]*T;
+    cooldown=0.1;
+    useDoor();
+    assert(outside && controls().some(b=>b.key==="fire"));
+    assert.equal(cooldown,0.1);
+    cooldown=0;
+    const guard=mobs[0], hp=guard.hp;
+    p.x=guard.x-24;
+    p.y=guard.y;
+    p.face=1;
+    attack();
+    if (weapon.speed) advanceWeapon(0.05);
+    assert(guard.hp<hp,weapon.name+" vault hit");
+    const remaining=cooldown;
+    leaveVault();
+    assert.equal(save.weapon,index);
+    assert.equal(cooldown,remaining);
+    assert.equal(projectiles.length,0);
+  }
+  save.weapon=null;
   assert(!canPracticeGuardian(0));
   save.guardianHistory = guardianHistory({player:"PINE",open:12});
   assert(canPracticeGuardian(0) && !canPracticeGuardian(1));

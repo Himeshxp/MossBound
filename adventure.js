@@ -592,7 +592,8 @@ function useDoor() {
   if (outside && Math.abs(p.x - 54) < 30 && p.y > 240) return leaveVault();
   if (!nearby()) return;
   if (outside) return openChest();
-  resetWeapon();
+  // Shots belong to the room, but the weapon and its timers travel with us.
+  projectiles = [];
   outside = { p, m, blocks, mobs, boss, loot, shots, time, cam };
   m = {
     ...vaults[theme],
@@ -617,7 +618,7 @@ function useDoor() {
   fx("bell");
 }
 function leaveVault() {
-  resetWeapon();
+  projectiles = [];
   outside.m.vaultHP=mobs[0].hp;
   outside.p.hp=p.hp;
   outside.p.shield=p.shield;

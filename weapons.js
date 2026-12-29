@@ -261,7 +261,7 @@ function weaponHit(e, dir, stats) {
 function attack(automatic = false) {
   if (boss?.victory > 0 || (automatic && (effects.cloak || autoCooldown > 0))) return;
   const w = weapons[save.weapon];
-  if (!w || outside || state !== "play" || cooldown > 0 || p.stun > 0) return;
+  if (!w || state !== "play" || cooldown > 0 || p.stun > 0) return;
   const x = p.x,
     y = p.y - 11;
   aim = p.face;
@@ -323,7 +323,7 @@ function advanceWeapon(d) {
 }
 function drawWeapons() {
   const w = weapons[save.weapon];
-  if (!w || outside) return;
+  if (!w) return;
   for (const shot of projectiles) {
     const len = shot.w.speed > 800 ? 30 : 12;
     rect(shot.x - (shot.dir > 0 ? len : 0), shot.y - 1, len, 2, shot.w.color);

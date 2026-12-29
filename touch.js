@@ -16,7 +16,7 @@ function defaultLayout(mobile = mobileScreen) {
 let selectedPad = "jump", dragging = null, draftPads;
 function controls() {
   return save.touchPads.filter(({key}) =>
-    key === "fire" ? save.weapon !== null && !outside :
+    key === "fire" ? save.weapon !== null :
     key === "use" ? nearby() || outside : true);
 }
 function hitPad(list,q) {

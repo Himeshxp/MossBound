@@ -804,7 +804,7 @@ function drawScoreStrip() {
   const seconds=Math.floor(stats.seconds);
   const timer=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
   const difficulty=activity?"MEDIUM":modes[runMode()];
-  const armed=weapons[save.weapon] && !outside;
+  const armed=weapons[save.weapon];
   const fighting=boss?.active && boss.hp;
   let scoreText=activity?activityStatus():points()+" PTS";
   if(!activity && scoreText.length>10) scoreText=String(points());

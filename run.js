@@ -33,15 +33,15 @@ function waitingForResults() {
 // Max HP, shield, running pixels per second, full jump height in pixels.
 const baseStats = {
   0: [50, 30, 217, 63],
-  3: [70, 15, 220, 62],
-  4: [35, 40, 230, 66],
-  5: [85, 25, 193, 60],
-  6: [30, 45, 210, 69],
-  7: [60, 25, 214, 67],
-  8: [55, 20, 227, 70],
-  9: [90, 35, 185, 58],
-  10: [40, 20, 238, 72],
-  11: [65, 15, 225, 68],
+  3: [65, 20, 220, 63],
+  4: [45, 35, 228, 65],
+  5: [75, 25, 202, 62],
+  6: [45, 40, 212, 68],
+  7: [60, 30, 216, 67],
+  8: [60, 25, 227, 70],
+  9: [80, 25, 196, 61],
+  10: [60, 25, 234, 71],
+  11: [65, 20, 222, 66],
 };
 const statNames = ["HP", "SHIELD", "SPEED", "JUMP"];
 const boosts = [10, 5, 8, 3];
@@ -649,6 +649,24 @@ function purchaseRank(i,shownRank) {
   if (state!=="shop" && state!=="itemDetail") return;
   buy("upgrade",i);
 }
+const heroSpecialties = {
+  0: ["COIN COLLECTOR", "#ffda65"],
+  3: ["LEDGE RECOVERY", "#88efab"],
+  4: ["QUICK STOP", "#ff9ec5"],
+  5: ["SHIELD BOOST", "#82cfff"],
+  6: ["MAGNET MASTER", "#d2a3ff"],
+  7: ["HIGH BOUNCE", "#b7ef74"],
+  8: ["AIR JUMPER", "#76e7ff"],
+  9: ["BEST DEFENSE", "#ffd18c"],
+  10: ["FASTEST", "#b6a3ff"],
+  11: ["STRONGEST STOMP", "#ff9b75"],
+};
+function heroTag(id,x,y) {
+  const [text,color]=heroSpecialties[id];
+  const width=text.length*6+16;
+  panel(x-width/2,y-3,width,13,color,3);
+  label(text,x,y,1,ink);
+}
 function shop() {
   backdrop("TRAIL SHOP");
   wallet(save.wallet,72,39);
@@ -682,7 +700,7 @@ function shop() {
       label(heroes[i][0],x,155,"compact",gold);
       const v=heroStats(i);
       label(v.hp+" HP  "+v.shield+" SH",x,171,1,"#abefff");
-      label(heroes[i][1],x,186);
+      heroTag(i,x,186);
     }
     const shownRank=save.upgrades[i];
     button(price, x, shopPage===0 ? 216 : 214, 108, () => kind==="upgrade" ? purchaseRank(i,shownRank) : buy(kind, i), price === "USE");
@@ -939,7 +957,8 @@ function training() {
   rect(198,83,1,138,"#704864");
   hero(132, 166, 3, 1, false, false);
   label(heroes[id][0], 132, 182, 2, gold);
-  label(heroes[id][1], 132, 207);
+  heroTag(id,132,201);
+  label(heroes[id][1],132,218,1,"#abefff");
   statNames.forEach((key, i) => {
     const rank = values.ranks[i],
       v = values[key.toLowerCase()],
