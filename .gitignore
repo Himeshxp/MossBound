@@ -26,3 +26,6 @@ test-results/
 /guide/
 .vercel/
 .env*
+/android-shell/.gradle/
+/android-shell/build/
+/android-shell/local.properties

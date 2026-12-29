@@ -8,6 +8,7 @@ const cloudSave=(()=>{
   const logout=dialog.querySelector(".logout");
   const retry=dialog.querySelector(".retry");
   const local=location.origin===accountConfig.local;
+  const nativeLogin=location.origin==="https://appassets.androidplatform.net" && globalThis.StompwoodLogin;
   const endpoint=accountConfig.production+accountConfig.path;
   let session=null, sdk, status="", connecting=false;
   let signInError="",justConnected=false;
@@ -114,6 +115,27 @@ const cloudSave=(()=>{
     clearTimeout(s.timer);
     schedule(s);
   }
+  if(nativeLogin){
+    const button=document.createElement("button");
+    button.type="button";
+    button.textContent="Sign in with Google";
+    button.onclick=()=>{
+      if(connecting || !dialog.open) return;
+      signInError="";
+      connecting=true;
+      show();
+      message.textContent="Choose a Google account on your phone.";
+      nativeLogin.signIn();
+    };
+    googleButton.append(button);
+    window.stompwoodLoginResult=(credential,error)=>{
+      connecting=false;
+      if(credential && dialog.open) return connect({credential});
+      signInError=error==="cancel"?"":error==="missing"?"Add a Google account to your phone and retry.":
+        "Check your connection and Google Play services, then retry.";
+      show();
+    };
+  }
   async function connect({credential}){
     if(connecting || !dialog.open || (session&&!session.expired)) return;
     connecting=true;
@@ -188,7 +210,7 @@ const cloudSave=(()=>{
     paintButtons.forEach(redraw=>redraw());
     paintTitle("CLOUD SAVE");
     dialog.showModal();
-    if(session) return show();
+    if(session || nativeLogin) return show();
     if(!local && location.origin!==accountConfig.production){
       message.textContent="Google sign-in is available on the game website and 127.0.0.1:5500.";
       return;
@@ -210,6 +232,7 @@ const cloudSave=(()=>{
     if(session.latest!==session.saved && !confirm("Unsynced progress may be lost. Sign out anyway?")) return;
     clearTimeout(session.timer);
     globalThis.google?.accounts?.id.disableAutoSelect();
+    if(nativeLogin) nativeLogin.signOut();
     location.reload();
   };
   dialog.querySelector(".close").onclick=()=>dialog.close();
@@ -221,7 +244,7 @@ const cloudSave=(()=>{
   async function resetProgress(){
     const s=session;
     if(!s || s.busy || status!=="SAVED") throw new Error("Sync first");
-    const fresh={player:save.player,open:0};
+    const fresh={player:save.player,open:0,guardianHistory:{defeated:[]}};
     initializeProfile(fresh);
     for(const k of deviceKeys) if(k in save) fresh[k]=save[k];
     const data=progressData(fresh);

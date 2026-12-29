@@ -6,12 +6,13 @@
     "phaser": "^3.90.0"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "playwright-core": "^1.66.1"
   },
   "scripts": {
     "build": "node build.cjs",
     "start": "python -m http.server 5500 --bind 127.0.0.1",
-    "test:account": "node build.cjs && node check-account.cjs",
+    "test:account": "node build.cjs && node check-production.cjs && node check-account.cjs",
     "test:journal": "node check-quests.cjs && node sim.cjs --discovery && node sim.cjs --journal",
     "test:items": "node sim.cjs --items && node check-items.cjs",
     "test": "node sim.cjs && node check.cjs",

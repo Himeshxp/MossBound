@@ -2,7 +2,6 @@
 // never use the campaign's save.run, map cursor or leaderboard.
 let activity=null, selectedPrestige=0, masteryPage=0, guardianPage=0;
 const arenaMaps=[2,5,8,12];
-const milestones=[5,10,15,20,25,30];
 const badgeNames=["SPROUT","TRAILBLAZER","RANGER","SENTINEL","CHAMPION"];
 const badgeColors=["#82eb98","#65dfff","#a6aaff","#df93ff","#ffbf71",gold];
 const journalScreens={
@@ -17,7 +16,7 @@ function initJournal(profile) {
   }
   for (const id of roster) {
     const xp=profile.mastery[id];
-    profile.mastery[id]=Number.isInteger(xp)?clamp(xp,0,2900):0;
+    profile.mastery[id]=Number.isInteger(xp)?clamp(xp,0,masteryCap):0;
   }
   for (let i=0;i<4;i++) {
     const rank=profile.prestige[i];
@@ -33,13 +32,13 @@ function journalBack() {
   return true;
 }
 function masteryLevel(id) {
-  return 1+Math.floor(save.mastery[id]/100);
+  return levelForXP(save.mastery[id]);
 }
 function awardMastery(event) {
-  const xp={kill:2,clear:20,boss:30}[event];
+  const xp=masteryXP[event];
   if (!xp || stats.debug || isPractice()) return;
   const id=save.hero, before=masteryLevel(id);
-  save.mastery[id]=Math.min(2900,save.mastery[id]+xp);
+  save.mastery[id]=Math.min(masteryCap,save.mastery[id]+xp);
   const level=masteryLevel(id);
   if (level>before) {
     const slot=skinLevels.indexOf(level);

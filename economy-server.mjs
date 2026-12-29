@@ -1,7 +1,8 @@
 import rules from "./economy.js";
 import quests from "./quests.js";
 const {heroes,gearKeys,gearPrice,trainingPrices,weaponPrices,tuningPrice,reviveCost,
-  pickupPrice,items,coinRates,challengeReward}=rules;
+  pickupPrice,items,coinRates,challengeReward,skinLevels,skinOrder,masteryXP,
+  masteryCap,levelForXP,milestones}=rules;
 
 const integer=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
 function requireValid(ok){
@@ -16,6 +17,31 @@ const empty=()=>({
   weaponRanks:weaponPrices.map(()=>[0,0,0])
 });
 
+function checkCosmetics(profile,owned,mastery){
+  // Keep purchases from the original global skin shop. New skins belong
+  // to a specific owned hero and must be unlocked at that hero's level.
+  for(const key of profile.owned){
+    if(owned.has(key)) continue;
+    const match=typeof key==="string" && /^skin:(0|[3-9]|10|11):([1-3])$/.exec(key);
+    requireValid(match && owned.has("hero"+match[1]));
+    const slot=skinOrder[match[1]].indexOf(Number(match[2]));
+    requireValid(levelForXP(mastery[match[1]])>=skinLevels[slot]);
+    owned.add(key);
+  }
+  requireValid(profile.owned.length===owned.size && new Set(profile.owned).size===owned.size);
+  function canWear(hero,dye){
+    return Object.hasOwn(heroes,hero) && integer(dye,3) &&
+      (dye===0 || owned.has("skin"+dye) || owned.has("skin:"+hero+":"+dye));
+  }
+  requireValid(canWear(profile.hero,profile.skin));
+  for(const [hero,dye] of Object.entries(profile.outfits??{})) requireValid(canWear(hero,dye));
+  if(profile.badge!=null){
+    const {id,index}=profile.badge;
+    requireValid(integer(id,11) && owned.has("hero"+id) && integer(index,milestones.length-1)
+      && levelForXP(mastery[id])>=milestones[index]);
+  }
+}
+
 // Replay against the last committed state. The browser's wallet is only a
 // consistency check. Counters are kept in the same conditional write as the save.
 export function settle(previous,profile,operations,reset,now=Date.now()){
@@ -25,8 +51,14 @@ export function settle(previous,profile,operations,reset,now=Date.now()){
   const ledger=structuredClone(previous?._ledger ?? {at:now,budget:1800});
   // Limit bursts even across reconnects, reset, and multiple browser tabs.
   // Gameplay events are client observations, not proof of human play.
-  ledger.budget=Math.min(1800,ledger.budget+Math.max(0,now-ledger.at)*0.015);
+  const elapsed=Math.max(0,now-ledger.at);
+  ledger.budget=Math.min(1800,ledger.budget+elapsed*0.015);
+  ledger.xpBudget=Math.min(500,(ledger.xpBudget??500)+elapsed*0.008);
   ledger.at=now;
+  const mastery=Object.fromEntries(Object.keys(heroes).map(id=>[id,base.mastery?.[id]??0]));
+  const prestige={...base.prestige};
+  let open=base.open??0;
+  let bossWins=0;
   let wallet=base.wallet;
   const owned=new Set(base.owned), packs=new Set(inventory(base));
   const ranks=[...base.upgrades], fire=[...base.fireRanks];
@@ -57,6 +89,14 @@ export function settle(previous,profile,operations,reset,now=Date.now()){
         const resumed=paid==="resume" && !challenge;
         const fresh=paid==="start";
         requireValid(fresh || resumed || paid==="next");
+        const hero=op[4]??profile.hero;
+        requireValid(integer(hero,11) && owned.has("hero"+hero));
+        if(fresh && !challenge) requireValid(slot===(id===4?1:0));
+        if(!fresh && !prior) requireValid(resumed && base.run && slot<=(id===4?base.run.stats?.depth:open));
+        if(!fresh && prior?.hero!=null) requireValid(hero===prior.hero);
+        const rank=op[5]??(fresh?0:prior?.rank??base.run?.stats?.prestige??0);
+        if(id<4) requireValid(integer(rank,3) && rank<=(prestige[id]??-1)+1 &&
+          (fresh || prior?.rank==null || rank===prior.rank));
         if(resumed) requireValid(id===0 || id===1 || id===4);
         if(!fresh && prior) requireValid(prior.mode===id);
         if(resumed && prior?.slot===slot && !prior.cleared){
@@ -66,7 +106,7 @@ export function settle(previous,profile,operations,reset,now=Date.now()){
         if(!fresh && prior) requireValid(prior.cleared && (challenge || slot===prior.slot+1));
         const legStep=challenge && !fresh ? (prior.legStep+1)%4 : 0;
         const boss=challenge?legStep===3:id===4?slot%3===0:rules.bossStages[id].includes(slot);
-        stage=ledger.stage={mode:id,slot,boss,legStep,counts:{},
+        stage=ledger.stage={mode:id,slot,boss,legStep,hero,rank,counts:{},
           pending:fresh?0:prior?.pending||0,
           remainder:fresh?0:prior?.remainder??base.run?.stats?.coinRemainder??0};
         if(!challenge) ledger.campaign=stage;
@@ -78,7 +118,26 @@ export function settle(previous,profile,operations,reset,now=Date.now()){
         requireValid(typeof id?.type==="string" && Object.hasOwn(caps,id.type));
         stage.counts[id.type]=(stage.counts[id.type]||0)+1;
         requireValid(stage.counts[id.type]<=caps[id.type]);
-        if(id.type==="clear") stage.cleared=true;
+        if(id.type==="boss") bossWins++;
+        if(id.type==="clear"){
+          requireValid(!stage.boss || stage.counts.boss===1);
+          stage.cleared=true;
+          if(stage.mode<4){
+            open=Math.max(open,Math.min(stage.slot+1,12));
+            if(stage.slot===12){
+              const rank=stage.rank??0;
+              prestige[stage.mode]=Math.max(prestige[stage.mode]??-1,rank);
+            }
+          }
+        }
+        if(Object.hasOwn(masteryXP,id.type)){
+          const hero=stage.hero??profile.hero;
+          requireValid(owned.has("hero"+hero));
+          const gain=Math.min(masteryXP[id.type],masteryCap-mastery[hero]);
+          requireValid(ledger.xpBudget>=gain);
+          ledger.xpBudget-=gain;
+          mastery[hero]+=gain;
+        }
         if(id.type==="bank") requireValid(stage.mode===5 && stage.cleared && stage.boss);
         if(stage.mode!==5) ledger.campaign=stage;
         event=id;
@@ -151,9 +210,18 @@ export function settle(previous,profile,operations,reset,now=Date.now()){
     }
   }
   requireValid(wallet===profile.wallet && Number.isSafeInteger(wallet));
-  requireValid(profile.owned.every(key=>typeof key==="string" &&
-    (owned.has(key)||/^skin:(0|[3-9]|10|11):[1-3]$/.test(key))));
-  for(const key of owned) requireValid(profile.owned.includes(key));
+  requireValid(profile.open===open);
+  const history=profile.guardianHistory;
+  const earlier=new Set(base.guardianHistory?.defeated??[]);
+  const defeated=new Set(history?.defeated??[]);
+  requireValid(Array.isArray(history?.defeated) && defeated.size===history.defeated.length);
+  requireValid(!history.legacyPractice || (previous && !reset && (base.guardianHistory==null || base.guardianHistory.legacyPractice===true)));
+  for(const key of earlier) requireValid(defeated.has(key));
+  for(const key of defeated) requireValid(["warden","frostJaw","voidMoth","ashKing"].includes(key));
+  requireValid(defeated.size-earlier.size<=bossWins);
+  for(const id of Object.keys(heroes)) requireValid((profile.mastery?.[id]??0)===mastery[id]);
+  for(let mode=0;mode<4;mode++) requireValid(profile.prestige?.[mode]===prestige[mode]);
+  checkCosmetics(profile,owned,mastery);
   if(profile.run?.hero!=null) requireValid(owned.has("hero"+profile.run.hero));
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   requireValid(same([...packs].sort(),inventory(profile)) && same(ranks,profile.upgrades)
@@ -161,5 +229,5 @@ export function settle(previous,profile,operations,reset,now=Date.now()){
   for(const id of new Set([...Object.keys(training),...Object.keys(profile.training)])){
     requireValid(same(training[id],profile.training[id]));
   }
-  return {...profile,wallet,quests:progress,_ledger:ledger};
+  return {...profile,wallet,owned:[...owned],mastery,prestige,open,quests:progress,_ledger:ledger};
 }

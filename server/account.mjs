@@ -25,7 +25,8 @@ function validSave(s) {
 export async function handle(req, authenticate=verify, storeFactory, production=config.production) {
   const origin=req.headers.get("origin");
   const local=origin===config.local;
-  if (!local && origin!==production) return new Response(null,{status:403});
+  const android=origin==="https://appassets.androidplatform.net";
+  if (!local && !android && origin!==production) return new Response(null,{status:403});
   const headers={
     "Access-Control-Allow-Origin":origin,"Vary":"Origin","Cache-Control":"no-store",
     "Access-Control-Allow-Headers":"Authorization, Content-Type",

@@ -206,7 +206,7 @@ function start(i, resume = false, carry = false, rank = 0) {
     : runStage(i, stats, mode,activity?.route==="den");
   m.warden = warden;
   if(!isPractice()) walletEvent("stage",activity?5:runMode(),stats.endless?stats.depth:stats.slot,
-    old?"resume":carry?"next":"start");
+    old?"resume":carry?"next":"start",save.hero,stats.prestige||0);
   m.condition = endlessCondition(stats);
   // Extend only this encounter. Keep the approach and checkpoint tiles intact.
   if (warden) {

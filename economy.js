@@ -58,6 +58,24 @@ const heroes = {
   11: ["EMBER","+3 STOMP DAMAGE",6500],
 };
 
+const skinLevels = [5,10,20];
+const skinOrder = {
+  0:[2,1,3], // Pip
+  3:[2,3,1], // Finn
+  4:[2,1,3], // Bea
+  5:[3,1,2], // Rivet
+  6:[3,1,2], // Orbit
+  7:[2,3,1], // Pogo
+  8:[1,2,3], // Momo
+  9:[3,1,2], // Knight
+  10:[3,2,1], // Shade
+  11:[2,1,3], // Ember
+};
+const masteryXP={kill:2,clear:20,boss:30};
+const masteryCap=2900;
+const milestones=[5,10,15,20,25,30];
+const levelForXP=xp=>1+Math.floor(xp/100);
+
 const gearSteps = [1, 2, 4];
 const trainingPrices = [300, 650, 1000];
 
@@ -89,5 +107,5 @@ function reviveCost(rank){
 function walletEvent(...operation){
   if(typeof cloudSave!=="undefined") cloudSave.record(operation);
 }
-if(typeof module!=="undefined") module.exports={bossStages,heroes,gearKeys,gearPrice,trainingPrices,
+if(typeof module!=="undefined") module.exports={skinOrder,skinLevels,masteryXP,masteryCap,milestones,levelForXP,bossStages,heroes,gearKeys,gearPrice,trainingPrices,
   weaponPrices,tuningPrice,reviveCost,pickupPrice,items,coinRates,challengeReward};

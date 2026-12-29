@@ -27,10 +27,17 @@ const config=require("./account-config.js");
   }
   assert.equal((await call(config.local,"bad",{})).status,401);
   assert.equal((await call("https://example.org","a",{})).status,403);
+  const android="https://appassets.androidplatform.net";
   const browser=await chromium.launch({channel:"chrome"});
   try{
     async function login(origin,guest=false,failFirst=false){
       const page=await browser.newPage({viewport:{width:576,height:324}});
+      if(origin===android) await page.addInitScript(()=>{
+        window.StompwoodLogin={
+          signIn(){window.stompwoodLoginResult("a","")},
+          signOut(){}
+        };
+      });
       page.setDefaultTimeout(4500);
       page.on("pageerror",err=>console.error(err.message));
       await page.route("**/*",async route=>{
@@ -39,13 +46,18 @@ const config=require("./account-config.js");
         if(url.hostname==="accounts.google.com")return route.fulfill({contentType:"text/javascript",body:
           'window.google={accounts:{id:{initialize(o){this.options=o},renderButton(el){el.textContent="Mock Google";el.onclick=()=>this.options.callback({credential:"a"})},disableAutoSelect(){}}}}'});
         if(url.pathname==="/api/account"){
+          if(req.method()==="OPTIONS"){
+            const r=await handle(new Request(url,{method:"OPTIONS",headers:{origin}}));
+            return route.fulfill({status:r.status,headers:Object.fromEntries(r.headers)});
+          }
           const token=failFirst?"bad":req.headers().authorization.split(" ")[1];
           failFirst=false;
           const r=await call(origin,token,req.postDataJSON());
           return route.fulfill({status:r.status,headers:Object.fromEntries(r.headers),body:await r.text()});
         }
-        const path=(origin===config.local?"":"dist/")+(url.pathname.slice(1)||"index.html");
-        if(url.origin!==origin || !/^[\w.-]+$/.test(path.replace(/^dist\//,"")) || !fs.existsSync(path))return route.abort();
+        // These integration tests drive internal state in the development scripts.
+        const path=(url.pathname.slice(1)||"index.html");
+        if(url.origin!==origin || !/^[\w.-]+$/.test(path) || !fs.existsSync(path))return route.abort();
         await route.fulfill({path});
       });
       await page.goto(origin);
@@ -121,6 +133,31 @@ const config=require("./account-config.js");
     assert.equal((await write(forged,[],"1","reset")).status,422);
     assert.equal((await call(config.production,"new",{action:"write",save:forged,version:null})).status,422);
     assert.equal((await write({...old,owned:[...old.owned,"weapon3"]})).status,422);
+    for(const change of [
+      {mastery:{0:2900}}, {open:12}, {prestige:{0:3}}, {badge:{id:0,index:0}},
+      {guardianHistory:{defeated:["warden"]}},
+      {owned:[...old.owned,"skin:0:2"]}, {skin:2}, {outfits:{0:2}}
+    ]) assert.equal((await write({...old,...change})).status,422);
+    const ready={...old,mastery:{...old.mastery,0:398},owned:[...old.owned,"skin1"]};
+    rows.set("accountsskins",{etag:"1",data:ready});
+    const unlock={...ready,mastery:{...ready.mastery,0:400},owned:[...ready.owned,"skin:0:2"],
+      skin:2,outfits:{0:2},badge:{id:0,index:0}};
+    const claimSkin=save=>call(config.production,"skins",{action:"write",version:"1",save,
+      operations:[["stage",0,0,"start",0,0],["event",{type:"kill"}]]});
+    assert.equal((await claimSkin({...unlock,owned:[...unlock.owned,"skin:0:3"]})).status,422);
+    assert.equal((await claimSkin(unlock)).status,200);
+    assert(rows.get("accountsskins").data.owned.includes("skin1"));
+    rows.set("accountscampaign",{etag:"1",data:old});
+    const stages=Array.from({length:13},(_,i)=>[
+      ["stage",0,i,i?"next":"start",0,0],
+      ...(i===12?[["event",{type:"boss"}]]:[]),
+      ["event",{type:"clear"}]
+    ]).flat();
+    const victory={...old,open:12,prestige:{0:0},mastery:{...old.mastery,0:290},
+      guardianHistory:{defeated:["ashKing"]}};
+    const campaign=operations=>call(config.production,"campaign",{action:"write",version:"1",save:victory,operations});
+    assert.equal((await campaign(stages.filter(op=>op[1]?.type!=="boss"))).status,422);
+    assert.equal((await campaign(stages)).status,200);
     assert.equal((await write({...old,wallet:275},[["claim","d_login"]])).status,422);
     assert.equal((await write(forged,[["stage",0,0,"start"],["event",{type:"coin"}],["earn",1,0,999750]])).status,422);
     assert.equal(rows.get("accountslegacy").data.wallet,250);
@@ -144,6 +181,7 @@ const config=require("./account-config.js");
       ...(i===3?[["event",{type:"boss"}],["earn",100,0,100]]:[]),
       ["event",{type:"clear"}]
     ]);
+    bought.mastery[0]+=110;
     assert.equal((await write({...bought,wallet:bought.wallet+100},leg,"4")).status,200);
     const bank=[["event",{type:"bank"}],["bank",1]];
     assert.equal((await write({...bought,wallet:bought.wallet+300},bank,"5")).status,200);
@@ -168,6 +206,12 @@ const config=require("./account-config.js");
     const restored=await login(config.local);
     assert.deepEqual(await restored.evaluate(()=>[save.wallet,save.weapon,save.owned.includes("weapon3")]),[0,null,false]);
     const guest=await login(config.production,true);
+    const phone=await login(android);
+    assert.equal(await phone.evaluate(()=>save.wallet),26);
+    await phone.evaluate(()=>{save.player="PHONE";persist()});
+    await phone.waitForFunction(()=>cloudSave.label==="SAVED");
+    const web=await login(config.production);
+    assert.equal(await web.evaluate(()=>save.player),"PHONE");
     const version=rows.get("accountsa").etag;
     await openReset(guest);
     await Promise.all([guest.waitForEvent("load"),guest.mouse.click(395,248)]);

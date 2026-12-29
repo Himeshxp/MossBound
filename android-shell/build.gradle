@@ -1,0 +1,30 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+android {
+    namespace 'app.stompwood.game'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    defaultConfig {
+        applicationId 'app.stompwood.game'
+        minSdk 26
+        targetSdk 35
+        versionCode 5
+        versionName '1.4'
+        resValue 'string', 'web_client_id', providers.exec {
+            workingDir '..'
+            commandLine 'node', '-p', "require('./account-config.js').clientId"
+        }.standardOutput.asText.get().trim()
+    }
+    sourceSets.main {
+        manifest.srcFile 'AndroidManifest.xml'
+        java.srcDirs = ['src/main/java']
+        res.srcDirs = ['res','../.local-android/generated-res']
+        assets.srcDirs = ['../.local-android/assets']
+    }
+}
+dependencies {
+    implementation 'androidx.credentials:credentials:1.5.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
+}
